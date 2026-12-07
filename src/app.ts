@@ -3,6 +3,7 @@ import express from "express";
 import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { questionsRouter } from "./modules/questions/questions.routes.js";
 import { logger } from "./utils/logger.js";
 
 export const app = express();
@@ -15,6 +16,8 @@ app.use(express.json({ limit: "10kb" }));
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
+
+app.use("/api", questionsRouter);
 
 // These two must stay last: unknown URLs, then every error.
 app.use(notFoundHandler);
