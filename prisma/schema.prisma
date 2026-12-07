@@ -1,0 +1,10 @@
+// Define your models here (see guide §5 and G24), then run `pnpm db:migrate`.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

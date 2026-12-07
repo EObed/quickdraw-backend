@@ -1,0 +1,22 @@
+node_modules
+dist
+src/generated
+coverage
+.env
+.env.*
+!.env.example
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Tooling caches
+.eslintcache
+*.tsbuildinfo
+.pnpm-store/
