@@ -31,3 +31,45 @@ export async function listCategories(): Promise<CategoriesData> {
     mixedBag: { questionCount: totalActive, allowedQuestionCounts: allowedQuestionCounts(totalActive) },
   };
 }
+
+export type PickQuestionsOptions = {
+  // null = Mixed Bag (any category).
+  categoryId: string | null;
+  limit: number;
+  // Questions already used in this game, so a shootout never repeats one (§24.2).
+  excludeIds?: string[];
+};
+
+// Picks up to `limit` random active questions, in random order. May return fewer if the pool is small;
+// the caller decides whether that is enough.
+// SERVER ONLY: the result includes isCorrect so the engine can build snapshots. Never send it to a client.
+export async function pickRandomQuestions({ categoryId, limit, excludeIds = [] }: PickQuestionsOptions) {
+  // Prisma has no random ordering, so this one query is raw SQL. The ${} values are sent as
+  // parameters, never pasted into the SQL text, so they cannot inject SQL.
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Question"
+    WHERE "isActive" = true
+      AND (${categoryId}::uuid IS NULL OR "categoryId" = ${categoryId}::uuid)
+      AND NOT (id = ANY(${excludeIds}::uuid[]))
+    ORDER BY random()
+    LIMIT ${limit}
+  `;
+  const ids = rows.map((row) => row.id);
+
+  const questions = await prisma.question.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      text: true,
+      difficulty: true,
+      explanation: true,
+      options: { select: { text: true, isCorrect: true } },
+    },
+  });
+
+  // findMany does not keep the random order, so put the questions back in it.
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+export type PickedQuestion = Awaited<ReturnType<typeof pickRandomQuestions>>[number];
