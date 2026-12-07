@@ -1,0 +1,162 @@
+{
+  "category": "Football",
+  "description": "The world's game: clubs, players, tournaments and rules.",
+  "questions": [
+    {
+      "key": "football-001",
+      "difficulty": "EASY",
+      "text": "How many players does each team have on the pitch at the start of a football match?",
+      "options": [
+        "11",
+        "10",
+        "12",
+        "9"
+      ],
+      "correctIndex": 0,
+      "explanation": "Each side starts with 11 players, including the goalkeeper."
+    },
+    {
+      "key": "football-002",
+      "difficulty": "EASY",
+      "text": "How long is a standard professional football match, not counting stoppage time?",
+      "options": [
+        "90 minutes",
+        "80 minutes",
+        "100 minutes",
+        "120 minutes"
+      ],
+      "correctIndex": 0,
+      "explanation": "A match is two halves of 45 minutes, plus any added time."
+    },
+    {
+      "key": "football-003",
+      "difficulty": "EASY",
+      "text": "What colour card does a referee show to send a player off?",
+      "options": [
+        "Red",
+        "Yellow",
+        "Blue",
+        "Green"
+      ],
+      "correctIndex": 0,
+      "explanation": "A red card sends a player off; two yellow cards in one match also lead to a red."
+    },
+    {
+      "key": "football-004",
+      "difficulty": "EASY",
+      "text": "In which country is the club Juventus based?",
+      "options": [
+        "Italy",
+        "Spain",
+        "France",
+        "Portugal"
+      ],
+      "correctIndex": 0,
+      "explanation": "Juventus are based in Turin, Italy."
+    },
+    {
+      "key": "football-005",
+      "difficulty": "MEDIUM",
+      "text": "Which country hosted the first FIFA World Cup in 1930?",
+      "options": [
+        "Uruguay",
+        "Brazil",
+        "Italy",
+        "England"
+      ],
+      "correctIndex": 0,
+      "explanation": "Uruguay hosted the first World Cup in 1930 and also won it."
+    },
+    {
+      "key": "football-006",
+      "difficulty": "MEDIUM",
+      "text": "Which English club is nicknamed \"The Gunners\"?",
+      "options": [
+        "Arsenal",
+        "Chelsea",
+        "Tottenham Hotspur",
+        "West Ham United"
+      ],
+      "correctIndex": 0,
+      "explanation": "Arsenal were founded by workers at the Royal Arsenal in Woolwich, hence the nickname."
+    },
+    {
+      "key": "football-007",
+      "difficulty": "MEDIUM",
+      "text": "Which player won three FIFA World Cups with Brazil?",
+      "options": [
+        "Pelé",
+        "Ronaldo",
+        "Garrincha",
+        "Zico"
+      ],
+      "correctIndex": 0,
+      "explanation": "Pelé won the World Cup in 1958, 1962 and 1970, the only player to win three."
+    },
+    {
+      "key": "football-008",
+      "difficulty": "MEDIUM",
+      "text": "How many teams played at the 2026 FIFA World Cup?",
+      "options": [
+        "48",
+        "32",
+        "40",
+        "64"
+      ],
+      "correctIndex": 0,
+      "explanation": "The 2026 tournament in Canada, Mexico and the United States was the first with 48 teams."
+    },
+    {
+      "key": "football-009",
+      "difficulty": "MEDIUM",
+      "text": "Which club has won the European Cup / Champions League the most times?",
+      "options": [
+        "Real Madrid",
+        "AC Milan",
+        "Bayern Munich",
+        "Liverpool"
+      ],
+      "correctIndex": 0,
+      "explanation": "Real Madrid have won Europe's top club competition more times than any other club."
+    },
+    {
+      "key": "football-010",
+      "difficulty": "MEDIUM",
+      "text": "Which player scored the \"Hand of God\" goal at the 1986 World Cup?",
+      "options": [
+        "Diego Maradona",
+        "Pelé",
+        "Michel Platini",
+        "Gary Lineker"
+      ],
+      "correctIndex": 0,
+      "explanation": "Maradona punched the ball in against England in the quarter-final, then scored a famous solo goal minutes later."
+    },
+    {
+      "key": "football-011",
+      "difficulty": "HARD",
+      "text": "Which country won the first Africa Cup of Nations in 1957?",
+      "options": [
+        "Egypt",
+        "Ghana",
+        "Ethiopia",
+        "Sudan"
+      ],
+      "correctIndex": 0,
+      "explanation": "Egypt beat Ethiopia in the final of the first tournament, which had just three teams."
+    },
+    {
+      "key": "football-012",
+      "difficulty": "HARD",
+      "text": "Which country won the first FIFA Women's World Cup in 1991?",
+      "options": [
+        "United States",
+        "Norway",
+        "Germany",
+        "China"
+      ],
+      "correctIndex": 0,
+      "explanation": "The United States beat Norway 2–1 in the final in China."
+    }
+  ]
+}
