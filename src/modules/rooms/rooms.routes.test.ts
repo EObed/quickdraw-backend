@@ -2,7 +2,9 @@ import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../../app.js";
 import { prisma } from "../../db/prisma.js";
+import { CLIENT_IP_HEADER, PROXY_SECRET_HEADER, rateLimitIp } from "../../middleware/rate-limit.js";
 import { nextIp, resetGameData } from "../../test/helpers.js";
+import { TEST_ENV } from "../../test/test-env.js";
 import { logger } from "../../utils/logger.js";
 import { hashGuestToken } from "../players/player-token.js";
 import { generateRoomCode } from "./room-code.js";
@@ -287,5 +289,45 @@ describe("rate limits (one IP per test)", () => {
     for (let i = 0; i < 60; i++) expect((await send()).status).toBe(404);
 
     expect((await send()).status).toBe(429);
+  });
+});
+
+describe("rate limits behind the Next.js server", () => {
+  // Every request comes from the same server IP, like the Next.js server calling for its players.
+  const SERVER_IP = "192.0.2.50";
+  const viaFrontend = (playerIp: string, secret = TEST_ENV.FRONTEND_PROXY_SECRET) =>
+    request(app)
+      .get("/api/rooms/ZZZZZZ")
+      .set("X-Forwarded-For", SERVER_IP)
+      .set(PROXY_SECRET_HEADER, secret)
+      .set(CLIENT_IP_HEADER, playerIp);
+
+  it("counts each forwarded player separately when the secret matches", async () => {
+    for (let i = 0; i < 60; i++) expect((await viaFrontend("198.51.100.1")).status).toBe(404);
+    expect((await viaFrontend("198.51.100.1")).status).toBe(429);
+
+    // A second player behind the same server still has their full allowance.
+    expect((await viaFrontend("198.51.100.2")).status).toBe(404);
+  });
+
+  it("ignores a forwarded IP sent with the wrong secret", async () => {
+    const wrongSecret = "x".repeat(TEST_ENV.FRONTEND_PROXY_SECRET.length);
+    // A different made-up player IP each time: if it were trusted, none of these would ever be limited.
+    for (let i = 0; i < 60; i++) {
+      expect((await viaFrontend(`198.51.100.${100 + i}`, wrongSecret)).status).toBe(404);
+    }
+    expect((await viaFrontend("198.51.100.200", wrongSecret)).status).toBe(429);
+  });
+
+  it("ignores a forwarded value that isn't an IP address", () => {
+    const req = {
+      get: (name: string) =>
+        ({
+          [PROXY_SECRET_HEADER]: TEST_ENV.FRONTEND_PROXY_SECRET,
+          [CLIENT_IP_HEADER]: "not-an-ip",
+        })[name],
+      ip: "192.0.2.60",
+    };
+    expect(rateLimitIp(req as unknown as Parameters<typeof rateLimitIp>[0])).toBe("192.0.2.60");
   });
 });

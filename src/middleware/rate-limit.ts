@@ -1,13 +1,43 @@
-import { rateLimit } from "express-rate-limit";
+import { timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
+import type { Request } from "express";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
+import { env } from "../config/env.js";
 import { AppError } from "../utils/app-error.js";
 
-// Per-IP limits (G16). They rely on app.set("trust proxy", 1), so behind Render's proxy each
-// player's real IP is counted instead of the proxy's. Every request counts, even failed ones,
-// so nobody can guess room codes by trying thousands of them.
+// Headers the Next.js server adds when it calls this API on a player's behalf.
+export const PROXY_SECRET_HEADER = "x-quickdraw-proxy-secret";
+export const CLIENT_IP_HEADER = "x-quickdraw-client-ip";
+
+// Compares in constant time, so the secret can't be guessed one character at a time from response times.
+function matchesSecret(value: string | undefined, secret: string): boolean {
+  if (value === undefined) return false;
+  const a = Buffer.from(value);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// The IP to count a request against. Players never call this API directly: the Next.js server does,
+// so without help every player would share that server's IP and one counter. When the request carries
+// the right secret, use the player IP the Next.js server forwarded. Anyone else gets their own IP
+// (req.ip, which trust proxy reads from Render's X-Forwarded-For), and a forged client-IP header is ignored.
+export function rateLimitIp(req: Request): string {
+  const secret = env.FRONTEND_PROXY_SECRET;
+  if (secret && matchesSecret(req.get(PROXY_SECRET_HEADER), secret)) {
+    const forwarded = req.get(CLIENT_IP_HEADER)?.trim();
+    if (forwarded && isIP(forwarded)) return forwarded;
+  }
+  return req.ip ?? "unknown";
+}
+
+// Per-IP limits (G16). Every request counts, even failed ones, so nobody can guess room codes
+// by trying thousands of them.
 function limitPerIp(windowMs: number, limit: number) {
   return rateLimit({
     windowMs,
     limit,
+    // ipKeyGenerator groups IPv6 addresses by network, so one device can't dodge the limit by changing address.
+    keyGenerator: (req) => ipKeyGenerator(rateLimitIp(req)),
     // Sends RateLimit headers so a client can see how many tries are left and when they reset.
     standardHeaders: "draft-8",
     legacyHeaders: false,

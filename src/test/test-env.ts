@@ -10,4 +10,5 @@ export const TEST_ENV = {
   DIRECT_URL: TEST_DATABASE_URL,
   FRONTEND_ORIGIN: "http://localhost:3000",
   GUEST_TOKEN_SECRET: "test-only-secret-at-least-32-characters-long",
+  FRONTEND_PROXY_SECRET: "test-only-proxy-secret-at-least-32-characters",
 };
