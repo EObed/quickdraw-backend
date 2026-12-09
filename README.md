@@ -13,13 +13,13 @@ pnpm dev               # http://localhost:4000/api/health
 
 ## Scripts
 
-| Script | What it does |
-| --- | --- |
-| `pnpm dev` | Run the server with reload |
-| `pnpm build` / `pnpm start` | Compile to `dist/` and run it |
-| `pnpm lint` / `pnpm typecheck` / `pnpm test` | Checks (Vitest for tests) |
-| `pnpm db:migrate` | Create/apply a migration (`prisma migrate dev`) |
-| `pnpm db:studio` | Browse the database |
+| Script                                       | What it does                                    |
+| -------------------------------------------- | ----------------------------------------------- |
+| `pnpm dev`                                   | Run the server with reload                      |
+| `pnpm build` / `pnpm start`                  | Compile to `dist/` and run it                   |
+| `pnpm lint` / `pnpm typecheck` / `pnpm test` | Checks (Vitest for tests)                       |
+| `pnpm db:migrate`                            | Create/apply a migration (`prisma migrate dev`) |
+| `pnpm db:studio`                             | Browse the database                             |
 
 ## Layout (guide §4)
 
@@ -45,7 +45,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 ### Lobby (G2)
 
 - 2–12 players including the host (`maxPlayers`, default 12). Starting with 1 player is allowed only when `NODE_ENV=development`.
-- Display names: trimmed, 1–20 characters, letters/digits/spaces/basic punctuation. Unique in a room, ignoring case. A clash returns `NAME_TAKEN`.
+- Display names: trimmed, repeated spaces squashed to one, 1–20 characters. Letters (any language), digits, spaces, emoji and `. , ' - _`. Unique in a room, ignoring case. A clash returns `NAME_TAKEN`.
 - No late joining: joining a room that is not `WAITING` returns `GAME_ALREADY_STARTED`. Reconnecting with an existing token is always allowed.
 - Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `LEFT`, keep their score for the results and stop counting as an active player.
 
@@ -107,9 +107,10 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 ### Changes from the guide
 
-| Topic | Guide says | QuickDraw decision |
-| --- | --- | --- |
-| No-category option (G5) | "mixed categories" (`categoryId = null`) | Shown to players as **Mixed Bag**. Still stored as `categoryId = null`. |
-| Question count (G5) | Any number from 5 to 30, default 10 | One of **10, 15, 20, 25, 30**, default 10. Reject any other value with `VALIDATION_ERROR`. |
+| Topic                   | Guide says                                 | QuickDraw decision                                                                                                                                                         |
+| ----------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No-category option (G5) | "mixed categories" (`categoryId = null`)   | Shown to players as **Mixed Bag**. Still stored as `categoryId = null`.                                                                                                    |
+| Question count (G5)     | Any number from 5 to 30, default 10        | One of **10, 15, 20, 25, 30**, default 10. Reject any other value with `VALIDATION_ERROR`.                                                                                 |
+| Display names (G2)      | Letters, digits, spaces, basic punctuation | Also **emoji**. Punctuation is only `. , ' - _` (no `!` or `?`). Repeated spaces are squashed to one. The 20-character limit counts characters as seen on screen (👨‍👩‍👧 = 1). |
 
 The shootout reserve still applies: starting a game needs at least `questionCount + 2` active questions in the chosen category (or across all categories for Mixed Bag).
