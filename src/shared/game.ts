@@ -10,6 +10,10 @@ export const REVEAL_DURATION_SEC = { min: 3, max: 8, default: 4 } as const;
 export const MAX_PLAYERS = { min: 2, max: 12, default: 12 } as const;
 export const DISPLAY_NAME_LENGTH = { min: 1, max: 20 } as const;
 
+// Room codes (G12): 6 characters without look-alikes (no 0, O, 1, I, L), e.g. K7QX2M.
+export const ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+export const ROOM_CODE_LENGTH = 6;
+
 // Extra questions a game needs on top of questionCount, kept back for a tie-break shootout.
 export const SHOOTOUT_RESERVE = 2;
 

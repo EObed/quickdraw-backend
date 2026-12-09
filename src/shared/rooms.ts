@@ -5,7 +5,19 @@ import {
   QUESTION_COUNTS,
   QUESTION_DURATION_SEC,
   REVEAL_DURATION_SEC,
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_LENGTH,
 } from "./game.js";
+
+// A room code typed by a player: " k7qx2m " is cleaned up to "K7QX2M" (G12).
+export const roomCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(
+    new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`),
+    "That is not a valid room code",
+  );
 
 // Letters (any language), digits, spaces, emoji and basic punctuation: . , ' - _
 // The extra emoji parts glue emoji together: skin tones, flags, keycaps and joined emoji like 👨‍👩‍👧.
