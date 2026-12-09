@@ -35,7 +35,75 @@ src/server.ts          HTTP + Socket.IO entry point
 
 ## Decisions
 
-Record gameplay decisions from guide §23/§24 here (Phase 0.1).
+Gameplay rules for version one, taken from guide §23 and §24. If a rule changes, update it here the same day.
+
+### Questions (G1)
+
+- Multiple-choice only: exactly 4 options and exactly 1 correct option.
+- Each live room uses the Socket.IO room `room:<CODE>`, e.g. `room:K7QX2M`.
+
+### Lobby (G2)
+
+- 2–12 players including the host (`maxPlayers`, default 12). Starting with 1 player is allowed only when `NODE_ENV=development`.
+- Display names: trimmed, 1–20 characters, letters/digits/spaces/basic punctuation. Unique in a room, ignoring case. A clash returns `NAME_TAKEN`.
+- No late joining: joining a room that is not `WAITING` returns `GAME_ALREADY_STARTED`. Reconnecting with an existing token is always allowed.
+- Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `LEFT`, keep their score for the results and stop counting as an active player.
+
+### Host (G3)
+
+- The host is also a normal player. Only the host can start or end the game.
+- During a game the server runs the questions, so a missing host never blocks play.
+- If the host is disconnected for 60 seconds or leaves, the connected player who joined earliest becomes host (`room:host-changed`). The old host comes back as a normal player.
+- If every player is disconnected for 10 minutes, the game finishes (`ABANDONED`), or a lobby is closed.
+
+### Answering and closing a question (G4, §24.1)
+
+- One attempt per player per question. A wrong answer locks that player out of that question.
+- The first correct answer earns 1 point and closes the question.
+- A question also closes when time runs out, or when every active, connected player has answered wrong. Nobody gets a point.
+- After every close, everyone sees "answered" and the correct option for `revealDurationSec` (3–8 s, default 4), then the next question. The next question is never sent early.
+- Nobody learns who answered correctly except the winner, who is told privately.
+
+### Scores (§24.1)
+
+- Scores stay hidden during play. Each player sees only their own score.
+- All scores are revealed in the final results.
+
+### Game settings (G5)
+
+- Category, or **Mixed Bag** (`categoryId = null`).
+- Question count: 10, 15, 20, 25 or 30 (default 10). See the changes table below.
+- Question time: 10–60 seconds (default 20).
+- Questions are picked at random. Starting needs `questionCount + 2` active questions, otherwise `NOT_ENOUGH_QUESTIONS`.
+
+### Tie-break shootout (§24.2)
+
+- A single top scorer wins outright. If two or more players tie for the top score, they play a shootout. Main-game scores don't change.
+- Only the tied players (contenders) answer. Anyone else gets `NOT_IN_SHOOTOUT`.
+- Normal question rules apply. The first contender to answer **2** shootout questions correctly wins straight away.
+- At most 5 shootout questions, never repeated from the main game. If nobody reaches 2, or the host ends the game, the most shootout points wins. A level top **shares** the win (the only shared win).
+- A disconnected contender stays in but can't answer. A contender who leaves is out. If only one is left, they win.
+- Each contender sees only their own shootout points.
+
+### Live game state (G8)
+
+- One backend instance in version one.
+- The in-memory room state decides live play. Every action for a room runs through a per-room queue, so two actions for the same room never run at the same time.
+- Every change is saved to PostgreSQL **before** it is sent to players. The database is the lasting record, used for restart recovery and results.
+- The database also guards the winning answer: only one request can change a question from `ACTIVE` to `ANSWERED`.
+
+### Room codes (G12)
+
+- 6 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no look-alikes such as 0/O or 1/I/L), made with `crypto.randomInt`.
+- User input is trimmed and upper-cased. If a new code already exists, try again (up to 5 times).
+- Join links look like `/join?code=K7QX2M`.
+
+### Guest tokens (G13, G14)
+
+- No cookies: the frontend (Vercel) and backend (Render) are on different sites, so many browsers would block them.
+- Creating or joining a room returns a random token in the JSON reply. The frontend stores it in `localStorage` under `trivia:session:<CODE>`.
+- The token is sent as `Authorization: Bearer <token>` for REST, and as `auth: { token }` when the socket connects.
+- The database stores only `HMAC-SHA256(GUEST_TOKEN_SECRET, token)`, never the raw token. Tokens are never logged.
 
 ### Changes from the guide
 
