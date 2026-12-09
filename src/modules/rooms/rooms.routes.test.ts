@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../../app.js";
 import { prisma } from "../../db/prisma.js";
 import { nextIp, resetGameData } from "../../test/helpers.js";
+import { logger } from "../../utils/logger.js";
 import { hashGuestToken } from "../players/player-token.js";
 import { generateRoomCode } from "./room-code.js";
 
@@ -128,7 +129,11 @@ describe("POST /api/rooms", () => {
     const existing = await createRoom();
     vi.mocked(generateRoomCode).mockReturnValue(existing.roomCode);
 
+    // This 500 is expected, so hide its error log to keep the test output readable.
+    const previousLevel = logger.level;
+    logger.level = "silent";
     const res = await post("/api/rooms", { displayName: "Kofi" });
+    logger.level = previousLevel;
     vi.mocked(generateRoomCode).mockRestore();
     expect(res.status).toBe(500);
     expect(res.body.code).toBe("internalError");
