@@ -99,3 +99,30 @@ export type PlayerSessionData = {
   playerId: string;
   token: string;
 };
+
+// Values the frontend sees for a room and a player (camelCase, matching the database enums).
+export type RoomStatusValue = "waiting" | "inProgress" | "finished" | "closed";
+export type ConnectionStatusValue = "connected" | "disconnected";
+
+// GET /api/rooms/:code: what anyone with the code may see. No tokens and no scores (scores stay hidden, §24.1).
+export type LobbyPlayer = {
+  id: string;
+  displayName: string;
+  isHost: boolean;
+  connectionStatus: ConnectionStatusValue;
+};
+
+export type RoomLobbyData = {
+  roomCode: string;
+  status: RoomStatusValue;
+  // null = Mixed Bag.
+  categoryId: string | null;
+  categoryName: string | null;
+  questionCount: number;
+  questionDurationSec: number;
+  revealDurationSec: number;
+  maxPlayers: number;
+  hostPlayerId: string | null;
+  // In join order.
+  players: LobbyPlayer[];
+};

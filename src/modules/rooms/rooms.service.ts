@@ -7,6 +7,7 @@ import {
   type createRoomBodySchema,
   type joinRoomBodySchema,
   type PlayerSessionData,
+  type RoomLobbyData,
 } from "../../shared/rooms.js";
 import { AppError } from "../../utils/app-error.js";
 import { createGuestToken } from "../players/player-token.js";
@@ -134,4 +135,32 @@ export async function joinRoom(
     if (isUniqueViolation(err)) throw new AppError("nameTaken");
     throw err;
   }
+}
+
+// Safe lobby details for GET /api/rooms/:code. A closed room counts as not found.
+// Expects a code that already passed roomCodeSchema.
+export async function getRoomLobby(code: string): Promise<RoomLobbyData> {
+  const room = await prisma.gameRoom.findUnique({
+    where: { code },
+    // Pick each field on purpose, so a new column (or a token hash or score) can never leak by accident.
+    select: {
+      code: true,
+      status: true,
+      categoryId: true,
+      category: { select: { name: true } },
+      questionCount: true,
+      questionDurationSec: true,
+      revealDurationSec: true,
+      maxPlayers: true,
+      hostPlayerId: true,
+      players: {
+        select: { id: true, displayName: true, isHost: true, connectionStatus: true },
+        orderBy: { joinOrder: "asc" },
+      },
+    },
+  });
+  if (!room || room.status === RoomStatus.closed) throw new AppError("roomNotFound");
+
+  const { code: roomCode, category, ...rest } = room;
+  return { roomCode, categoryName: category?.name ?? null, ...rest };
 }
