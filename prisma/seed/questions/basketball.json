@@ -6,12 +6,7 @@
       "key": "basketball-001",
       "difficulty": "easy",
       "text": "How many points is a shot from beyond the three-point line worth?",
-      "options": [
-        "3",
-        "2",
-        "4",
-        "1"
-      ],
+      "options": ["3", "2", "4", "1"],
       "correctIndex": 0,
       "explanation": "A successful shot from behind the arc is worth three points."
     },
@@ -19,12 +14,7 @@
       "key": "basketball-002",
       "difficulty": "easy",
       "text": "How many players does each team have on the court at one time?",
-      "options": [
-        "5",
-        "6",
-        "7",
-        "4"
-      ],
+      "options": ["5", "6", "7", "4"],
       "correctIndex": 0,
       "explanation": "Each team plays five players at a time."
     },
@@ -32,12 +22,7 @@
       "key": "basketball-003",
       "difficulty": "easy",
       "text": "With which NBA team did Michael Jordan win all six of his championships?",
-      "options": [
-        "Chicago Bulls",
-        "Los Angeles Lakers",
-        "Boston Celtics",
-        "Washington Wizards"
-      ],
+      "options": ["Chicago Bulls", "Los Angeles Lakers", "Boston Celtics", "Washington Wizards"],
       "correctIndex": 0,
       "explanation": "Jordan won titles with the Bulls in 1991–93 and 1996–98."
     },
@@ -45,12 +30,7 @@
       "key": "basketball-004",
       "difficulty": "easy",
       "text": "How many points is a successful free throw worth?",
-      "options": [
-        "1",
-        "2",
-        "3",
-        "0.5"
-      ],
+      "options": ["1", "2", "3", "0.5"],
       "correctIndex": 0,
       "explanation": "Each free throw that goes in is worth one point."
     },
@@ -58,12 +38,7 @@
       "key": "basketball-005",
       "difficulty": "medium",
       "text": "Who invented basketball in 1891?",
-      "options": [
-        "James Naismith",
-        "Abner Doubleday",
-        "Walter Camp",
-        "William Morgan"
-      ],
+      "options": ["James Naismith", "Abner Doubleday", "Walter Camp", "William Morgan"],
       "correctIndex": 0,
       "explanation": "James Naismith created the game as a PE instructor in Springfield, Massachusetts."
     },
@@ -71,12 +46,7 @@
       "key": "basketball-006",
       "difficulty": "medium",
       "text": "What were the first basketball hoops made from?",
-      "options": [
-        "Peach baskets",
-        "Barrels",
-        "Fishing nets",
-        "Metal buckets"
-      ],
+      "options": ["Peach baskets", "Barrels", "Fishing nets", "Metal buckets"],
       "correctIndex": 0,
       "explanation": "Naismith nailed peach baskets to a balcony; someone had to fetch the ball after each basket."
     },
@@ -84,12 +54,7 @@
       "key": "basketball-007",
       "difficulty": "medium",
       "text": "Which player scored 100 points in a single NBA game in 1962?",
-      "options": [
-        "Wilt Chamberlain",
-        "Kareem Abdul-Jabbar",
-        "Bill Russell",
-        "Elgin Baylor"
-      ],
+      "options": ["Wilt Chamberlain", "Kareem Abdul-Jabbar", "Bill Russell", "Elgin Baylor"],
       "correctIndex": 0,
       "explanation": "Wilt Chamberlain scored 100 points for the Philadelphia Warriors against the New York Knicks."
     },
@@ -97,12 +62,7 @@
       "key": "basketball-008",
       "difficulty": "medium",
       "text": "Which player passed Kareem Abdul-Jabbar in 2023 to become the NBA's all-time leading scorer?",
-      "options": [
-        "LeBron James",
-        "Kevin Durant",
-        "Stephen Curry",
-        "Kobe Bryant"
-      ],
+      "options": ["LeBron James", "Kevin Durant", "Stephen Curry", "Kobe Bryant"],
       "correctIndex": 0,
       "explanation": "LeBron James broke Kareem's long-standing record in February 2023."
     },
@@ -110,12 +70,7 @@
       "key": "basketball-009",
       "difficulty": "medium",
       "text": "How long is one quarter in an NBA game?",
-      "options": [
-        "12 minutes",
-        "10 minutes",
-        "15 minutes",
-        "20 minutes"
-      ],
+      "options": ["12 minutes", "10 minutes", "15 minutes", "20 minutes"],
       "correctIndex": 0,
       "explanation": "NBA quarters are 12 minutes; international (FIBA) games use 10-minute quarters."
     },
@@ -123,12 +78,7 @@
       "key": "basketball-010",
       "difficulty": "hard",
       "text": "Which country won the 2023 FIBA Basketball World Cup?",
-      "options": [
-        "Germany",
-        "Serbia",
-        "United States",
-        "Spain"
-      ],
+      "options": ["Germany", "Serbia", "United States", "Spain"],
       "correctIndex": 0,
       "explanation": "Germany beat Serbia in the final in Manila to win their first world title."
     },
@@ -136,12 +86,7 @@
       "key": "basketball-011",
       "difficulty": "hard",
       "text": "How many seconds is the NBA shot clock?",
-      "options": [
-        "24",
-        "30",
-        "35",
-        "20"
-      ],
+      "options": ["24", "30", "35", "20"],
       "correctIndex": 0,
       "explanation": "Teams must attempt a shot within 24 seconds of gaining possession."
     },
@@ -149,12 +94,7 @@
       "key": "basketball-012",
       "difficulty": "hard",
       "text": "Who was the first pick in the 2003 NBA Draft?",
-      "options": [
-        "LeBron James",
-        "Carmelo Anthony",
-        "Dwyane Wade",
-        "Chris Bosh"
-      ],
+      "options": ["LeBron James", "Carmelo Anthony", "Dwyane Wade", "Chris Bosh"],
       "correctIndex": 0,
       "explanation": "The Cleveland Cavaliers picked LeBron James straight out of high school."
     }

@@ -53,7 +53,8 @@ export function loadQuestionFiles(dir = QUESTIONS_DIR) {
   for (const { fileName, data } of files) {
     const category = normalize(data.category);
     const otherFile = categories.get(category);
-    if (otherFile) problems.push(`${fileName}: category "${data.category}" is also in ${otherFile}`);
+    if (otherFile)
+      problems.push(`${fileName}: category "${data.category}" is also in ${otherFile}`);
     else categories.set(category, fileName);
 
     data.questions.forEach((question, i) => {

@@ -6,12 +6,7 @@
       "key": "f1-001",
       "difficulty": "easy",
       "text": "Which flag is waved when the winner crosses the finish line in Formula 1?",
-      "options": [
-        "The chequered flag",
-        "The red flag",
-        "The green flag",
-        "The yellow flag"
-      ],
+      "options": ["The chequered flag", "The red flag", "The green flag", "The yellow flag"],
       "correctIndex": 0,
       "explanation": "The black-and-white chequered flag marks the end of the race."
     },
@@ -19,12 +14,7 @@
       "key": "f1-002",
       "difficulty": "easy",
       "text": "Which team has competed in every Formula 1 World Championship season since 1950?",
-      "options": [
-        "Ferrari",
-        "McLaren",
-        "Williams",
-        "Red Bull"
-      ],
+      "options": ["Ferrari", "McLaren", "Williams", "Red Bull"],
       "correctIndex": 0,
       "explanation": "Ferrari are the only team to have taken part in every season since the championship began."
     },
@@ -45,12 +35,7 @@
       "key": "f1-004",
       "difficulty": "easy",
       "text": "How many points does the winner of a Formula 1 Grand Prix receive?",
-      "options": [
-        "25",
-        "10",
-        "20",
-        "30"
-      ],
+      "options": ["25", "10", "20", "30"],
       "correctIndex": 0,
       "explanation": "Since 2010 a race win has been worth 25 points."
     },
@@ -58,12 +43,7 @@
       "key": "f1-005",
       "difficulty": "medium",
       "text": "Which driver won seven World Championships between 1994 and 2004?",
-      "options": [
-        "Michael Schumacher",
-        "Ayrton Senna",
-        "Alain Prost",
-        "Mika Häkkinen"
-      ],
+      "options": ["Michael Schumacher", "Ayrton Senna", "Alain Prost", "Mika Häkkinen"],
       "correctIndex": 0,
       "explanation": "Schumacher won titles in 1994 and 1995 with Benetton and five in a row with Ferrari from 2000 to 2004."
     },
@@ -71,12 +51,7 @@
       "key": "f1-006",
       "difficulty": "medium",
       "text": "The Monaco Grand Prix is raced through the streets of which area?",
-      "options": [
-        "Monte Carlo",
-        "Nice",
-        "Monza",
-        "Marseille"
-      ],
+      "options": ["Monte Carlo", "Nice", "Monza", "Marseille"],
       "correctIndex": 0,
       "explanation": "The Circuit de Monaco winds through Monte Carlo and around the harbour."
     },
@@ -84,12 +59,7 @@
       "key": "f1-007",
       "difficulty": "medium",
       "text": "Which Brazilian three-time World Champion died at the 1994 San Marino Grand Prix?",
-      "options": [
-        "Ayrton Senna",
-        "Nelson Piquet",
-        "Emerson Fittipaldi",
-        "Rubens Barrichello"
-      ],
+      "options": ["Ayrton Senna", "Nelson Piquet", "Emerson Fittipaldi", "Rubens Barrichello"],
       "correctIndex": 0,
       "explanation": "Senna, champion in 1988, 1990 and 1991, died after a crash at Imola."
     },
@@ -110,12 +80,7 @@
       "key": "f1-009",
       "difficulty": "medium",
       "text": "Which Italian circuit is known as the \"Temple of Speed\"?",
-      "options": [
-        "Monza",
-        "Imola",
-        "Mugello",
-        "Spa-Francorchamps"
-      ],
+      "options": ["Monza", "Imola", "Mugello", "Spa-Francorchamps"],
       "correctIndex": 0,
       "explanation": "Monza's long straights make it one of the fastest tracks on the calendar. Spa is in Belgium."
     },
@@ -123,12 +88,7 @@
       "key": "f1-010",
       "difficulty": "hard",
       "text": "Who was the first Formula 1 World Champion, in 1950?",
-      "options": [
-        "Giuseppe Farina",
-        "Juan Manuel Fangio",
-        "Alberto Ascari",
-        "Stirling Moss"
-      ],
+      "options": ["Giuseppe Farina", "Juan Manuel Fangio", "Alberto Ascari", "Stirling Moss"],
       "correctIndex": 0,
       "explanation": "Nino Farina won the first title for Alfa Romeo."
     },
@@ -136,12 +96,7 @@
       "key": "f1-011",
       "difficulty": "hard",
       "text": "How many World Championships did Juan Manuel Fangio win?",
-      "options": [
-        "5",
-        "4",
-        "3",
-        "7"
-      ],
+      "options": ["5", "4", "3", "7"],
       "correctIndex": 0,
       "explanation": "Fangio won five titles in the 1950s, a record that stood until 2003."
     },
@@ -149,12 +104,7 @@
       "key": "f1-012",
       "difficulty": "hard",
       "text": "With which team did Lewis Hamilton win his first World Championship in 2008?",
-      "options": [
-        "McLaren",
-        "Mercedes",
-        "Ferrari",
-        "Renault"
-      ],
+      "options": ["McLaren", "Mercedes", "Ferrari", "Renault"],
       "correctIndex": 0,
       "explanation": "Hamilton won the 2008 title with McLaren by a single point."
     }

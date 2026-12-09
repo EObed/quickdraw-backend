@@ -19,12 +19,7 @@
       "key": "geography-002",
       "difficulty": "easy",
       "text": "What is the capital city of Japan?",
-      "options": [
-        "Tokyo",
-        "Kyoto",
-        "Osaka",
-        "Seoul"
-      ],
+      "options": ["Tokyo", "Kyoto", "Osaka", "Seoul"],
       "correctIndex": 0,
       "explanation": "Tokyo has been Japan's capital since 1868. Kyoto was the capital before that."
     },
@@ -32,12 +27,7 @@
       "key": "geography-003",
       "difficulty": "easy",
       "text": "On which continent is Kenya?",
-      "options": [
-        "Africa",
-        "Asia",
-        "South America",
-        "Oceania"
-      ],
+      "options": ["Africa", "Asia", "South America", "Oceania"],
       "correctIndex": 0,
       "explanation": "Kenya is in East Africa, on the Indian Ocean coast."
     },
@@ -45,12 +35,7 @@
       "key": "geography-004",
       "difficulty": "easy",
       "text": "What is the largest hot desert in the world?",
-      "options": [
-        "The Sahara",
-        "The Gobi",
-        "The Kalahari",
-        "The Arabian Desert"
-      ],
+      "options": ["The Sahara", "The Gobi", "The Kalahari", "The Arabian Desert"],
       "correctIndex": 0,
       "explanation": "The Sahara covers most of North Africa. Antarctica is larger, but it is a cold desert."
     },
@@ -58,12 +43,7 @@
       "key": "geography-005",
       "difficulty": "medium",
       "text": "What is the capital of Australia?",
-      "options": [
-        "Canberra",
-        "Sydney",
-        "Melbourne",
-        "Perth"
-      ],
+      "options": ["Canberra", "Sydney", "Melbourne", "Perth"],
       "correctIndex": 0,
       "explanation": "Canberra was purpose-built as the capital, partly as a compromise between Sydney and Melbourne."
     },
@@ -71,12 +51,7 @@
       "key": "geography-006",
       "difficulty": "medium",
       "text": "What is the longest river in Africa?",
-      "options": [
-        "The Nile",
-        "The Congo",
-        "The Niger",
-        "The Zambezi"
-      ],
+      "options": ["The Nile", "The Congo", "The Niger", "The Zambezi"],
       "correctIndex": 0,
       "explanation": "The Nile flows north for about 6,650 km and empties into the Mediterranean Sea."
     },
@@ -84,12 +59,7 @@
       "key": "geography-007",
       "difficulty": "medium",
       "text": "Which country has the largest population in Africa?",
-      "options": [
-        "Nigeria",
-        "Ethiopia",
-        "Egypt",
-        "DR Congo"
-      ],
+      "options": ["Nigeria", "Ethiopia", "Egypt", "DR Congo"],
       "correctIndex": 0,
       "explanation": "Nigeria has over 200 million people, the most of any African country."
     },
@@ -97,12 +67,7 @@
       "key": "geography-008",
       "difficulty": "medium",
       "text": "In which country is Mount Kilimanjaro?",
-      "options": [
-        "Tanzania",
-        "Kenya",
-        "Uganda",
-        "Ethiopia"
-      ],
+      "options": ["Tanzania", "Kenya", "Uganda", "Ethiopia"],
       "correctIndex": 0,
       "explanation": "Kilimanjaro, Africa's highest mountain, is in northern Tanzania near the Kenyan border."
     },
@@ -110,12 +75,7 @@
       "key": "geography-009",
       "difficulty": "medium",
       "text": "What is the smallest country in the world by area?",
-      "options": [
-        "Vatican City",
-        "Monaco",
-        "San Marino",
-        "Liechtenstein"
-      ],
+      "options": ["Vatican City", "Monaco", "San Marino", "Liechtenstein"],
       "correctIndex": 0,
       "explanation": "Vatican City covers less than half a square kilometre inside Rome."
     },
@@ -123,12 +83,7 @@
       "key": "geography-010",
       "difficulty": "hard",
       "text": "Lake Titicaca lies on the border between Peru and which other country?",
-      "options": [
-        "Bolivia",
-        "Chile",
-        "Ecuador",
-        "Argentina"
-      ],
+      "options": ["Bolivia", "Chile", "Ecuador", "Argentina"],
       "correctIndex": 0,
       "explanation": "Lake Titicaca sits high in the Andes, shared by Peru and Bolivia."
     },

@@ -6,12 +6,7 @@
       "key": "movies-music-001",
       "difficulty": "easy",
       "text": "Which band was John Lennon a member of?",
-      "options": [
-        "The Beatles",
-        "The Rolling Stones",
-        "Queen",
-        "The Who"
-      ],
+      "options": ["The Beatles", "The Rolling Stones", "Queen", "The Who"],
       "correctIndex": 0,
       "explanation": "Lennon was a founding member of the Beatles with Paul McCartney, George Harrison and Ringo Starr."
     },
@@ -19,12 +14,7 @@
       "key": "movies-music-002",
       "difficulty": "easy",
       "text": "In The Lion King (1994), what is the name of Simba's father?",
-      "options": [
-        "Mufasa",
-        "Scar",
-        "Rafiki",
-        "Timon"
-      ],
+      "options": ["Mufasa", "Scar", "Rafiki", "Timon"],
       "correctIndex": 0,
       "explanation": "Mufasa is Simba's father; Scar is his uncle."
     },
@@ -32,12 +22,7 @@
       "key": "movies-music-003",
       "difficulty": "easy",
       "text": "Which singer is known as the \"King of Pop\"?",
-      "options": [
-        "Michael Jackson",
-        "Elvis Presley",
-        "Prince",
-        "Stevie Wonder"
-      ],
+      "options": ["Michael Jackson", "Elvis Presley", "Prince", "Stevie Wonder"],
       "correctIndex": 0,
       "explanation": "Michael Jackson is the King of Pop; Elvis Presley is called the King of Rock and Roll."
     },
@@ -45,12 +30,7 @@
       "key": "movies-music-004",
       "difficulty": "easy",
       "text": "Which film series is known for the line \"May the Force be with you\"?",
-      "options": [
-        "Star Wars",
-        "Star Trek",
-        "Avatar",
-        "The Matrix"
-      ],
+      "options": ["Star Wars", "Star Trek", "Avatar", "The Matrix"],
       "correctIndex": 0,
       "explanation": "The line is a famous blessing in the Star Wars films."
     },
@@ -71,12 +51,7 @@
       "key": "movies-music-006",
       "difficulty": "medium",
       "text": "Which 1997 film directed by James Cameron won 11 Academy Awards?",
-      "options": [
-        "Titanic",
-        "Avatar",
-        "The Terminator",
-        "Aliens"
-      ],
+      "options": ["Titanic", "Avatar", "The Terminator", "Aliens"],
       "correctIndex": 0,
       "explanation": "Titanic won 11 Oscars, including Best Picture, tying the all-time record."
     },
@@ -84,12 +59,7 @@
       "key": "movies-music-007",
       "difficulty": "medium",
       "text": "Which Nigerian musician is known as the pioneer of Afrobeat?",
-      "options": [
-        "Fela Kuti",
-        "Burna Boy",
-        "Wizkid",
-        "King Sunny Adé"
-      ],
+      "options": ["Fela Kuti", "Burna Boy", "Wizkid", "King Sunny Adé"],
       "correctIndex": 0,
       "explanation": "Fela Kuti created Afrobeat in the late 1960s, mixing West African music with jazz and funk."
     },
@@ -97,12 +67,7 @@
       "key": "movies-music-008",
       "difficulty": "medium",
       "text": "How many strings does a standard guitar have?",
-      "options": [
-        "6",
-        "4",
-        "5",
-        "7"
-      ],
+      "options": ["6", "4", "5", "7"],
       "correctIndex": 0,
       "explanation": "A standard guitar has six strings; a standard bass guitar has four."
     },
@@ -110,12 +75,7 @@
       "key": "movies-music-009",
       "difficulty": "medium",
       "text": "Which composer wrote the music for Star Wars, Jaws and Jurassic Park?",
-      "options": [
-        "John Williams",
-        "Hans Zimmer",
-        "Ennio Morricone",
-        "Howard Shore"
-      ],
+      "options": ["John Williams", "Hans Zimmer", "Ennio Morricone", "Howard Shore"],
       "correctIndex": 0,
       "explanation": "John Williams has written many of cinema's best-known film scores."
     },
@@ -123,12 +83,7 @@
       "key": "movies-music-010",
       "difficulty": "medium",
       "text": "\"No Woman, No Cry\" is a famous song by which reggae artist and his band, the Wailers?",
-      "options": [
-        "Bob Marley",
-        "Peter Tosh",
-        "Jimmy Cliff",
-        "Toots Hibbert"
-      ],
+      "options": ["Bob Marley", "Peter Tosh", "Jimmy Cliff", "Toots Hibbert"],
       "correctIndex": 0,
       "explanation": "The song is best known from Bob Marley and the Wailers' 1975 live recording."
     },
@@ -136,12 +91,7 @@
       "key": "movies-music-011",
       "difficulty": "hard",
       "text": "What was Walt Disney's first full-length animated feature film, released in 1937?",
-      "options": [
-        "Snow White and the Seven Dwarfs",
-        "Pinocchio",
-        "Fantasia",
-        "Bambi"
-      ],
+      "options": ["Snow White and the Seven Dwarfs", "Pinocchio", "Fantasia", "Bambi"],
       "correctIndex": 0,
       "explanation": "Snow White was Disney's first feature-length animated film."
     },
@@ -149,12 +99,7 @@
       "key": "movies-music-012",
       "difficulty": "hard",
       "text": "Which was the first film not in English to win the Academy Award for Best Picture?",
-      "options": [
-        "Parasite",
-        "Roma",
-        "Crouching Tiger, Hidden Dragon",
-        "Life Is Beautiful"
-      ],
+      "options": ["Parasite", "Roma", "Crouching Tiger, Hidden Dragon", "Life Is Beautiful"],
       "correctIndex": 0,
       "explanation": "The South Korean film Parasite won Best Picture in 2020."
     }

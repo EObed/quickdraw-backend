@@ -6,12 +6,7 @@
       "key": "science-001",
       "difficulty": "easy",
       "text": "What is the chemical formula for water?",
-      "options": [
-        "H2O",
-        "CO2",
-        "NaCl",
-        "O2"
-      ],
+      "options": ["H2O", "CO2", "NaCl", "O2"],
       "correctIndex": 0,
       "explanation": "Each water molecule has two hydrogen atoms and one oxygen atom."
     },
@@ -19,12 +14,7 @@
       "key": "science-002",
       "difficulty": "easy",
       "text": "Which planet is known as the Red Planet?",
-      "options": [
-        "Mars",
-        "Venus",
-        "Jupiter",
-        "Mercury"
-      ],
+      "options": ["Mars", "Venus", "Jupiter", "Mercury"],
       "correctIndex": 0,
       "explanation": "Iron oxide (rust) in its soil gives Mars its reddish colour."
     },
@@ -32,12 +22,7 @@
       "key": "science-003",
       "difficulty": "medium",
       "text": "What gas do plants absorb from the air for photosynthesis?",
-      "options": [
-        "Carbon dioxide",
-        "Oxygen",
-        "Nitrogen",
-        "Hydrogen"
-      ],
+      "options": ["Carbon dioxide", "Oxygen", "Nitrogen", "Hydrogen"],
       "correctIndex": 0,
       "explanation": "Plants take in carbon dioxide and release oxygen as a by-product."
     },
@@ -45,12 +30,7 @@
       "key": "science-004",
       "difficulty": "medium",
       "text": "How many bones are in the adult human body?",
-      "options": [
-        "206",
-        "186",
-        "226",
-        "250"
-      ],
+      "options": ["206", "186", "226", "250"],
       "correctIndex": 0,
       "explanation": "Babies are born with around 300 bones; many fuse together to leave 206 in adults."
     },
@@ -58,12 +38,7 @@
       "key": "science-005",
       "difficulty": "hard",
       "text": "What is the most abundant element in the universe?",
-      "options": [
-        "Hydrogen",
-        "Helium",
-        "Oxygen",
-        "Carbon"
-      ],
+      "options": ["Hydrogen", "Helium", "Oxygen", "Carbon"],
       "correctIndex": 0,
       "explanation": "Hydrogen makes up roughly three quarters of all normal matter by mass."
     },
@@ -71,12 +46,7 @@
       "key": "science-006",
       "difficulty": "easy",
       "text": "What is the hardest natural substance?",
-      "options": [
-        "Diamond",
-        "Quartz",
-        "Granite",
-        "Iron"
-      ],
+      "options": ["Diamond", "Quartz", "Granite", "Iron"],
       "correctIndex": 0,
       "explanation": "Diamond scores 10, the top of the Mohs hardness scale."
     },
@@ -84,12 +54,7 @@
       "key": "science-007",
       "difficulty": "easy",
       "text": "What force keeps the planets in orbit around the Sun?",
-      "options": [
-        "Gravity",
-        "Magnetism",
-        "Friction",
-        "Electricity"
-      ],
+      "options": ["Gravity", "Magnetism", "Friction", "Electricity"],
       "correctIndex": 0,
       "explanation": "The Sun's gravity pulls on the planets and keeps them in orbit."
     },
@@ -97,12 +62,7 @@
       "key": "science-008",
       "difficulty": "medium",
       "text": "Which part of a cell is often called its \"powerhouse\"?",
-      "options": [
-        "The mitochondria",
-        "The nucleus",
-        "The ribosome",
-        "The cell wall"
-      ],
+      "options": ["The mitochondria", "The nucleus", "The ribosome", "The cell wall"],
       "correctIndex": 0,
       "explanation": "Mitochondria release energy from food in a form the cell can use."
     },
@@ -110,12 +70,7 @@
       "key": "science-009",
       "difficulty": "medium",
       "text": "At sea level, what is the boiling point of water in degrees Celsius?",
-      "options": [
-        "100 °C",
-        "90 °C",
-        "110 °C",
-        "120 °C"
-      ],
+      "options": ["100 °C", "90 °C", "110 °C", "120 °C"],
       "correctIndex": 0,
       "explanation": "Pure water boils at 100 °C at sea-level air pressure."
     },
@@ -123,12 +78,7 @@
       "key": "science-010",
       "difficulty": "medium",
       "text": "What is the chemical symbol for gold?",
-      "options": [
-        "Au",
-        "Ag",
-        "Go",
-        "Gd"
-      ],
+      "options": ["Au", "Ag", "Go", "Gd"],
       "correctIndex": 0,
       "explanation": "Au comes from aurum, the Latin word for gold. Ag is silver."
     },
@@ -149,12 +99,7 @@
       "key": "science-012",
       "difficulty": "hard",
       "text": "Which blood type is known as the universal donor for red blood cells?",
-      "options": [
-        "O negative",
-        "AB positive",
-        "A negative",
-        "B positive"
-      ],
+      "options": ["O negative", "AB positive", "A negative", "B positive"],
       "correctIndex": 0,
       "explanation": "O-negative red cells lack the A, B and RhD markers, so most people can receive them."
     }

@@ -28,7 +28,10 @@ export async function listCategories(): Promise<CategoriesData> {
 
   return {
     categories,
-    mixedBag: { questionCount: totalActive, allowedQuestionCounts: allowedQuestionCounts(totalActive) },
+    mixedBag: {
+      questionCount: totalActive,
+      allowedQuestionCounts: allowedQuestionCounts(totalActive),
+    },
   };
 }
 
@@ -43,7 +46,11 @@ export type PickQuestionsOptions = {
 // Picks up to `limit` random active questions, in random order. May return fewer if the pool is small;
 // the caller decides whether that is enough.
 // SERVER ONLY: the result includes isCorrect so the engine can build snapshots. Never send it to a client.
-export async function pickRandomQuestions({ categoryId, limit, excludeIds = [] }: PickQuestionsOptions) {
+export async function pickRandomQuestions({
+  categoryId,
+  limit,
+  excludeIds = [],
+}: PickQuestionsOptions) {
   // Prisma has no random ordering, so this one query is raw SQL. The ${} values are sent as
   // parameters, never pasted into the SQL text, so they cannot inject SQL.
   const rows = await prisma.$queryRaw<{ id: string }[]>`

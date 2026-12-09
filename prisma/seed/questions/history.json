@@ -6,12 +6,7 @@
       "key": "history-001",
       "difficulty": "easy",
       "text": "In which year did World War II end?",
-      "options": [
-        "1945",
-        "1939",
-        "1918",
-        "1950"
-      ],
+      "options": ["1945", "1939", "1918", "1950"],
       "correctIndex": 0,
       "explanation": "The war ended in 1945: in Europe in May and in the Pacific in September."
     },
@@ -19,12 +14,7 @@
       "key": "history-002",
       "difficulty": "easy",
       "text": "Who was the first President of the United States?",
-      "options": [
-        "George Washington",
-        "Abraham Lincoln",
-        "Thomas Jefferson",
-        "John Adams"
-      ],
+      "options": ["George Washington", "Abraham Lincoln", "Thomas Jefferson", "John Adams"],
       "correctIndex": 0,
       "explanation": "George Washington served as the first president from 1789 to 1797."
     },
@@ -32,12 +22,7 @@
       "key": "history-003",
       "difficulty": "easy",
       "text": "Which ancient civilisation built the pyramids of Giza?",
-      "options": [
-        "The ancient Egyptians",
-        "The Romans",
-        "The ancient Greeks",
-        "The Maya"
-      ],
+      "options": ["The ancient Egyptians", "The Romans", "The ancient Greeks", "The Maya"],
       "correctIndex": 0,
       "explanation": "The pyramids of Giza were built by the ancient Egyptians more than 4,500 years ago."
     },
@@ -45,12 +30,7 @@
       "key": "history-004",
       "difficulty": "easy",
       "text": "What did the Titanic hit before it sank on its first voyage in 1912?",
-      "options": [
-        "An iceberg",
-        "Another ship",
-        "A coral reef",
-        "A sandbank"
-      ],
+      "options": ["An iceberg", "Another ship", "A coral reef", "A sandbank"],
       "correctIndex": 0,
       "explanation": "The Titanic struck an iceberg in the North Atlantic on 14 April 1912 and sank early the next morning."
     },
@@ -58,12 +38,7 @@
       "key": "history-005",
       "difficulty": "medium",
       "text": "Who was the first person to walk on the Moon?",
-      "options": [
-        "Neil Armstrong",
-        "Buzz Aldrin",
-        "Yuri Gagarin",
-        "Michael Collins"
-      ],
+      "options": ["Neil Armstrong", "Buzz Aldrin", "Yuri Gagarin", "Michael Collins"],
       "correctIndex": 0,
       "explanation": "Neil Armstrong stepped onto the Moon on 20 July 1969 during the Apollo 11 mission."
     },
@@ -71,12 +46,7 @@
       "key": "history-006",
       "difficulty": "medium",
       "text": "In which year did the Berlin Wall fall?",
-      "options": [
-        "1989",
-        "1991",
-        "1985",
-        "1961"
-      ],
+      "options": ["1989", "1991", "1985", "1961"],
       "correctIndex": 0,
       "explanation": "The Berlin Wall, built in 1961, was opened on 9 November 1989."
     },
@@ -84,12 +54,7 @@
       "key": "history-007",
       "difficulty": "medium",
       "text": "Which country, led by Kwame Nkrumah, gained independence from Britain in 1957?",
-      "options": [
-        "Ghana",
-        "Nigeria",
-        "Kenya",
-        "Tanzania"
-      ],
+      "options": ["Ghana", "Nigeria", "Kenya", "Tanzania"],
       "correctIndex": 0,
       "explanation": "The Gold Coast became independent Ghana on 6 March 1957, with Kwame Nkrumah as its leader."
     },
@@ -97,12 +62,7 @@
       "key": "history-008",
       "difficulty": "medium",
       "text": "Who was the first woman to serve as Prime Minister of the United Kingdom?",
-      "options": [
-        "Margaret Thatcher",
-        "Theresa May",
-        "Indira Gandhi",
-        "Golda Meir"
-      ],
+      "options": ["Margaret Thatcher", "Theresa May", "Indira Gandhi", "Golda Meir"],
       "correctIndex": 0,
       "explanation": "Margaret Thatcher was UK Prime Minister from 1979 to 1990."
     },
@@ -110,12 +70,7 @@
       "key": "history-009",
       "difficulty": "medium",
       "text": "Which ship carried the Pilgrims from England to North America in 1620?",
-      "options": [
-        "The Mayflower",
-        "The Santa Maria",
-        "The Endeavour",
-        "The Beagle"
-      ],
+      "options": ["The Mayflower", "The Santa Maria", "The Endeavour", "The Beagle"],
       "correctIndex": 0,
       "explanation": "The Mayflower landed in what is now Massachusetts in late 1620."
     },
@@ -123,12 +78,7 @@
       "key": "history-010",
       "difficulty": "medium",
       "text": "The Battle of Hastings in 1066 led to the Norman conquest of which country?",
-      "options": [
-        "England",
-        "France",
-        "Scotland",
-        "Ireland"
-      ],
+      "options": ["England", "France", "Scotland", "Ireland"],
       "correctIndex": 0,
       "explanation": "William of Normandy defeated King Harold II at Hastings and became King of England."
     },
@@ -136,12 +86,7 @@
       "key": "history-011",
       "difficulty": "hard",
       "text": "In which year did Nelson Mandela become President of South Africa?",
-      "options": [
-        "1994",
-        "1990",
-        "1999",
-        "1986"
-      ],
+      "options": ["1994", "1990", "1999", "1986"],
       "correctIndex": 0,
       "explanation": "Mandela was released from prison in 1990 and became president after the 1994 election."
     },
@@ -149,12 +94,7 @@
       "key": "history-012",
       "difficulty": "hard",
       "text": "Which city was the capital of the Byzantine Empire?",
-      "options": [
-        "Constantinople",
-        "Rome",
-        "Athens",
-        "Alexandria"
-      ],
+      "options": ["Constantinople", "Rome", "Athens", "Alexandria"],
       "correctIndex": 0,
       "explanation": "Constantinople, today's Istanbul, was the Byzantine capital until it fell in 1453."
     }
