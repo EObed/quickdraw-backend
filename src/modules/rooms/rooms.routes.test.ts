@@ -1,0 +1,286 @@
+import request from "supertest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { app } from "../../app.js";
+import { prisma } from "../../db/prisma.js";
+import { nextIp, resetGameData } from "../../test/helpers.js";
+import { hashGuestToken } from "../players/player-token.js";
+import { generateRoomCode } from "./room-code.js";
+
+// Wrap the real code generator so one test can force a clash. Every other test gets real random codes.
+vi.mock("./room-code.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./room-code.js")>();
+  return { generateRoomCode: vi.fn(original.generateRoomCode) };
+});
+
+// Each request gets its own fake IP so the rate limits never trip by accident.
+const post = (url: string, body?: object) =>
+  request(app).post(url).set("X-Forwarded-For", nextIp()).send(body);
+const get = (url: string) => request(app).get(url).set("X-Forwarded-For", nextIp());
+
+async function createRoom(body: object = {}) {
+  const res = await post("/api/rooms", { displayName: "Ama", ...body });
+  expect(res.status).toBe(201);
+  return res.body.data as { roomCode: string; playerId: string; token: string };
+}
+
+async function scienceCategory() {
+  const category = await prisma.category.findUniqueOrThrow({ where: { name: "Science" } });
+  const available = await prisma.question.count({
+    where: { categoryId: category.id, isActive: true },
+  });
+  return { id: category.id, available };
+}
+
+beforeEach(async () => {
+  await resetGameData();
+  vi.mocked(generateRoomCode).mockClear();
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe("POST /api/rooms", () => {
+  it("creates a room with default settings and the host", async () => {
+    const { roomCode, playerId, token } = await createRoom();
+
+    expect(roomCode).toMatch(/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/);
+    const room = await prisma.gameRoom.findUniqueOrThrow({
+      where: { code: roomCode },
+      include: { players: true },
+    });
+    expect(room).toMatchObject({
+      status: "waiting",
+      categoryId: null,
+      questionCount: 10,
+      questionDurationSec: 20,
+      revealDurationSec: 4,
+      maxPlayers: 12,
+      hostPlayerId: playerId,
+    });
+    expect(room.players).toHaveLength(1);
+    expect(room.players[0]).toMatchObject({ id: playerId, displayName: "Ama", isHost: true });
+    expect(token).toHaveLength(43);
+  });
+
+  it("stores only the token hash, never the raw token", async () => {
+    const { roomCode, token } = await createRoom();
+
+    const room = await prisma.gameRoom.findUniqueOrThrow({
+      where: { code: roomCode },
+      include: { players: true },
+    });
+    expect(room.players[0]!.tokenHash).toBe(hashGuestToken(token));
+    expect(JSON.stringify(room)).not.toContain(token);
+  });
+
+  it.each([
+    ["no display name", {}],
+    ["an empty display name", { displayName: "   " }],
+    ["a question count not in the list", { displayName: "Ama", questionCount: 12 }],
+    ["a duration out of range", { displayName: "Ama", questionDurationSec: 5 }],
+    ["an unknown field", { displayName: "Ama", isHost: true }],
+    [
+      "an unknown category",
+      { displayName: "Ama", categoryId: "00000000-0000-4000-8000-000000000000" },
+    ],
+  ])("rejects %s with 422 validationError", async (_label, body) => {
+    const res = await post("/api/rooms", body);
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ ok: false, code: "validationError" });
+  });
+
+  it("rejects broken JSON with 400 badRequest", async () => {
+    const res = await request(app)
+      .post("/api/rooms")
+      .set("X-Forwarded-For", nextIp())
+      .set("Content-Type", "application/json")
+      .send('{"displayName":');
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ ok: false, code: "badRequest" });
+  });
+
+  it("rejects a game the category is too small for with 409 notEnoughQuestions", async () => {
+    const science = await scienceCategory();
+    // Science is far smaller than 30 + the 2-question shootout reserve.
+    expect(science.available).toBeLessThan(32);
+
+    const res = await post("/api/rooms", {
+      displayName: "Ama",
+      categoryId: science.id,
+      questionCount: 30,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("notEnoughQuestions");
+    expect(res.body.message).toContain(`${science.available} available`);
+  });
+
+  it("tries a new code when the first one is already taken", async () => {
+    const existing = await createRoom();
+    vi.mocked(generateRoomCode).mockReturnValueOnce(existing.roomCode);
+
+    const second = await createRoom({ displayName: "Kofi" });
+    expect(second.roomCode).not.toBe(existing.roomCode);
+    expect(generateRoomCode).toHaveBeenCalledTimes(3); // 1 for the first room, 2 for the second
+  });
+
+  it("gives up with 500 after 5 clashing codes in a row", async () => {
+    const existing = await createRoom();
+    vi.mocked(generateRoomCode).mockReturnValue(existing.roomCode);
+
+    const res = await post("/api/rooms", { displayName: "Kofi" });
+    vi.mocked(generateRoomCode).mockRestore();
+    expect(res.status).toBe(500);
+    expect(res.body.code).toBe("internalError");
+  });
+});
+
+describe("POST /api/rooms/:code/join", () => {
+  it("adds a player with the next join order, accepting a lower-case code", async () => {
+    const { roomCode } = await createRoom();
+
+    const res = await post(`/api/rooms/${roomCode.toLowerCase()}/join`, { displayName: "Kofi" });
+    expect(res.status).toBe(201);
+    expect(res.body.data.roomCode).toBe(roomCode);
+
+    const player = await prisma.gamePlayer.findUniqueOrThrow({
+      where: { id: res.body.data.playerId },
+    });
+    expect(player).toMatchObject({ displayName: "Kofi", isHost: false, joinOrder: 2 });
+    expect(player.tokenHash).toBe(hashGuestToken(res.body.data.token));
+  });
+
+  it("rejects a name already in the room, ignoring case and spaces, with 409 nameTaken", async () => {
+    const { roomCode } = await createRoom();
+
+    const res = await post(`/api/rooms/${roomCode}/join`, { displayName: "  AMA " });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("nameTaken");
+  });
+
+  it("rejects a player when the room is full with 409 roomFull", async () => {
+    const { roomCode } = await createRoom({ maxPlayers: 2 });
+    expect((await post(`/api/rooms/${roomCode}/join`, { displayName: "Kofi" })).status).toBe(201);
+
+    const res = await post(`/api/rooms/${roomCode}/join`, { displayName: "Esi" });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("roomFull");
+  });
+
+  it("rejects joining a game that has started with 409 gameAlreadyStarted", async () => {
+    const { roomCode } = await createRoom();
+    await prisma.gameRoom.update({ where: { code: roomCode }, data: { status: "inProgress" } });
+
+    const res = await post(`/api/rooms/${roomCode}/join`, { displayName: "Kofi" });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("gameAlreadyStarted");
+  });
+
+  it.each([
+    ["an unknown code", "ZZZZZZ"],
+    ["a code that can't exist", "hello!"],
+  ])("returns 404 roomNotFound for %s", async (_label, code) => {
+    const res = await post(`/api/rooms/${code}/join`, { displayName: "Kofi" });
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe("roomNotFound");
+  });
+
+  it("rejects an invalid name with 422 validationError", async () => {
+    const { roomCode } = await createRoom();
+
+    const res = await post(`/api/rooms/${roomCode}/join`, { displayName: "<script>" });
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe("validationError");
+  });
+
+  it("lets exactly one of 10 simultaneous players take the last seat", async () => {
+    const { roomCode } = await createRoom({ maxPlayers: 2 });
+
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        post(`/api/rooms/${roomCode}/join`, { displayName: `Racer ${i}` }),
+      ),
+    );
+    const statuses = results.map((res) => res.status).sort();
+    expect(statuses).toEqual([201, ...Array<number>(9).fill(409)]);
+    expect(await prisma.gamePlayer.count({ where: { room: { code: roomCode } } })).toBe(2);
+  });
+});
+
+describe("GET /api/rooms/:code", () => {
+  it("returns safe lobby details with players in join order", async () => {
+    const science = await scienceCategory();
+    const host = await createRoom({ categoryId: science.id });
+    const kofi = (await post(`/api/rooms/${host.roomCode}/join`, { displayName: "Kofi" })).body
+      .data;
+
+    const res = await get(`/api/rooms/${host.roomCode}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      roomCode: host.roomCode,
+      status: "waiting",
+      categoryId: science.id,
+      categoryName: "Science",
+      questionCount: 10,
+      questionDurationSec: 20,
+      revealDurationSec: 4,
+      maxPlayers: 12,
+      hostPlayerId: host.playerId,
+      players: [
+        { id: host.playerId, displayName: "Ama", isHost: true, connectionStatus: "connected" },
+        { id: kofi.playerId, displayName: "Kofi", isHost: false, connectionStatus: "connected" },
+      ],
+    });
+  });
+
+  it("never includes tokens, token hashes or scores", async () => {
+    const { roomCode, token } = await createRoom();
+
+    const body = JSON.stringify((await get(`/api/rooms/${roomCode}`)).body);
+    expect(body).not.toContain(token);
+    expect(body).not.toContain("tokenHash");
+    expect(body).not.toContain("score");
+  });
+
+  it("returns 404 roomNotFound for a closed room", async () => {
+    const { roomCode } = await createRoom();
+    await prisma.gameRoom.update({ where: { code: roomCode }, data: { status: "closed" } });
+
+    const res = await get(`/api/rooms/${roomCode}`);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe("roomNotFound");
+  });
+});
+
+describe("rate limits (one IP per test)", () => {
+  it("allows 10 rooms per hour, then replies 429 rateLimited", async () => {
+    const send = () =>
+      request(app)
+        .post("/api/rooms")
+        .set("X-Forwarded-For", "192.0.2.1")
+        .send({ displayName: "Ama" });
+    for (let i = 0; i < 10; i++) expect((await send()).status).toBe(201);
+
+    const res = await send();
+    expect(res.status).toBe(429);
+    expect(res.body).toMatchObject({ ok: false, code: "rateLimited" });
+  });
+
+  it("allows 30 joins per 10 minutes, counting failed ones", async () => {
+    const send = () =>
+      request(app)
+        .post("/api/rooms/ZZZZZZ/join")
+        .set("X-Forwarded-For", "192.0.2.2")
+        .send({ displayName: "Guesser" });
+    for (let i = 0; i < 30; i++) expect((await send()).status).toBe(404);
+
+    expect((await send()).status).toBe(429);
+  });
+
+  it("allows 60 lobby checks per minute", async () => {
+    const send = () => request(app).get("/api/rooms/ZZZZZZ").set("X-Forwarded-For", "192.0.2.3");
+    for (let i = 0; i < 60; i++) expect((await send()).status).toBe(404);
+
+    expect((await send()).status).toBe(429);
+  });
+});
