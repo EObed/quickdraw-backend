@@ -45,8 +45,8 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 ### Lobby (G2)
 
 - 2–12 players including the host (`maxPlayers`, default 12). Starting with 1 player is allowed only when `NODE_ENV=development`.
-- Display names: trimmed, repeated spaces squashed to one, 1–20 characters. Letters (any language), digits, spaces, emoji and `. , ' - _`. Unique in a room, ignoring case. A clash returns `NAME_TAKEN`.
-- No late joining: joining a room that is not `WAITING` returns `GAME_ALREADY_STARTED`. Reconnecting with an existing token is always allowed.
+- Display names: trimmed, repeated spaces squashed to one, 1–20 characters. Letters (any language), digits, spaces, emoji and `. , ' - _`. Unique in a room, ignoring case. A clash returns `nameTaken`.
+- No late joining: joining a room that is not `WAITING` returns `gameAlreadyStarted`. Reconnecting with an existing token is always allowed.
 - Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `LEFT`, keep their score for the results and stop counting as an active player.
 
 ### Host (G3)
@@ -74,12 +74,12 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Category, or **Mixed Bag** (`categoryId = null`).
 - Question count: 10, 15, 20, 25 or 30 (default 10). See the changes table below.
 - Question time: 10–60 seconds (default 20).
-- Questions are picked at random. Starting needs `questionCount + 2` active questions, otherwise `NOT_ENOUGH_QUESTIONS`.
+- Questions are picked at random. Starting needs `questionCount + 2` active questions, otherwise `notEnoughQuestions`.
 
 ### Tie-break shootout (§24.2)
 
 - A single top scorer wins outright. If two or more players tie for the top score, they play a shootout. Main-game scores don't change.
-- Only the tied players (contenders) answer. Anyone else gets `NOT_IN_SHOOTOUT`.
+- Only the tied players (contenders) answer. Anyone else gets `notInShootout`.
 - Normal question rules apply. The first contender to answer **2** shootout questions correctly wins straight away.
 - At most 5 shootout questions, never repeated from the main game. If nobody reaches 2, or the host ends the game, the most shootout points wins. A level top **shares** the win (the only shared win).
 - A disconnected contender stays in but can't answer. A contender who leaves is out. If only one is left, they win.
@@ -107,10 +107,12 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 ### Changes from the guide
 
-| Topic                   | Guide says                                 | QuickDraw decision                                                                                                                                                         |
-| ----------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No-category option (G5) | "mixed categories" (`categoryId = null`)   | Shown to players as **Mixed Bag**. Still stored as `categoryId = null`.                                                                                                    |
-| Question count (G5)     | Any number from 5 to 30, default 10        | One of **10, 15, 20, 25, 30**, default 10. Reject any other value with `VALIDATION_ERROR`.                                                                                 |
-| Display names (G2)      | Letters, digits, spaces, basic punctuation | Also **emoji**. Punctuation is only `. , ' - _` (no `!` or `?`). Repeated spaces are squashed to one. The 20-character limit counts characters as seen on screen (👨‍👩‍👧 = 1). |
+| Topic                   | Guide says                                 | QuickDraw decision                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No-category option (G5) | "mixed categories" (`categoryId = null`)   | Shown to players as **Mixed Bag**. Still stored as `categoryId = null`.                                                                                                                  |
+| Question count (G5)     | Any number from 5 to 30, default 10        | One of **10, 15, 20, 25, 30**, default 10. Reject any other value with `validationError`.                                                                                                |
+| Display names (G2)      | Letters, digits, spaces, basic punctuation | Also **emoji**. Punctuation is only `. , ' - _` (no `!` or `?`). Repeated spaces are squashed to one. The 20-character limit counts characters as seen on screen (👨‍👩‍👧 = 1).               |
+| Error codes (G18)       | `VALIDATION_ERROR`, `NAME_TAKEN`, …        | **camelCase**: `validationError`, `nameTaken`, …                                                                                                                                         |
+| Validation status (G18) | 400 for every bad request                  | **422** `validationError` when the request is readable but a value breaks the rules. **400** `badRequest` when it cannot be read (broken JSON). A body over 10 KB gets 413 `badRequest`. |
 
 The shootout reserve still applies: starting a game needs at least `questionCount + 2` active questions in the chosen category (or across all categories for Mixed Bag).
