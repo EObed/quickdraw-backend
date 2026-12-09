@@ -1,10 +1,11 @@
 import type { z } from "zod";
 import { prisma } from "../../db/prisma.js";
-import { Prisma } from "../../generated/prisma/client.js";
+import { Prisma, RoomStatus } from "../../generated/prisma/client.js";
 import { allowedQuestionCounts } from "../../shared/game.js";
 import {
   normalizeName,
   type createRoomBodySchema,
+  type joinRoomBodySchema,
   type PlayerSessionData,
 } from "../../shared/rooms.js";
 import { AppError } from "../../utils/app-error.js";
@@ -87,4 +88,50 @@ export async function createRoom(
   }
 
   throw new AppError("internalError");
+}
+
+// Adds a player to a room that is still in its lobby (POST /api/rooms/:code/join).
+// Expects a code that already passed roomCodeSchema.
+export async function joinRoom(
+  code: string,
+  body: z.output<typeof joinRoomBodySchema>,
+): Promise<PlayerSessionData> {
+  const { token, tokenHash } = createGuestToken();
+
+  try {
+    const playerId = await prisma.$transaction(async (tx) => {
+      // FOR UPDATE locks the room row until this transaction ends, so two people joining at the
+      // same moment wait in line. Without it both could take the last seat or the same joinOrder.
+      const [room] = await tx.$queryRaw<{ id: string; status: RoomStatus; maxPlayers: number }[]>`
+        SELECT id, status, "maxPlayers" FROM "GameRoom" WHERE code = ${code} FOR UPDATE
+      `;
+      if (!room) throw new AppError("roomNotFound");
+      if (room.status !== RoomStatus.waiting) throw new AppError("gameAlreadyStarted");
+
+      const players = await tx.gamePlayer.aggregate({
+        where: { roomId: room.id },
+        _count: true,
+        _max: { joinOrder: true },
+      });
+      if (players._count >= room.maxPlayers) throw new AppError("roomFull");
+
+      const player = await tx.gamePlayer.create({
+        data: {
+          roomId: room.id,
+          displayName: body.displayName,
+          normalizedName: normalizeName(body.displayName),
+          tokenHash,
+          joinOrder: (players._max.joinOrder ?? 0) + 1,
+        },
+        select: { id: true },
+      });
+      return player.id;
+    });
+    return { roomCode: code, playerId, token };
+  } catch (err) {
+    // Unique (roomId, normalizedName): someone in this room already has that name, ignoring case.
+    // (tokenHash is also unique, but 32 random bytes never repeat in practice.)
+    if (isUniqueViolation(err)) throw new AppError("nameTaken");
+    throw err;
+  }
 }
