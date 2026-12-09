@@ -4,7 +4,7 @@
   "questions": [
     {
       "key": "science-001",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What is the chemical formula for water?",
       "options": [
         "H2O",
@@ -17,7 +17,7 @@
     },
     {
       "key": "science-002",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "Which planet is known as the Red Planet?",
       "options": [
         "Mars",
@@ -30,7 +30,7 @@
     },
     {
       "key": "science-003",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "What gas do plants absorb from the air for photosynthesis?",
       "options": [
         "Carbon dioxide",
@@ -43,7 +43,7 @@
     },
     {
       "key": "science-004",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "How many bones are in the adult human body?",
       "options": [
         "206",
@@ -56,7 +56,7 @@
     },
     {
       "key": "science-005",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "What is the most abundant element in the universe?",
       "options": [
         "Hydrogen",
@@ -69,7 +69,7 @@
     },
     {
       "key": "science-006",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What is the hardest natural substance?",
       "options": [
         "Diamond",
@@ -82,7 +82,7 @@
     },
     {
       "key": "science-007",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What force keeps the planets in orbit around the Sun?",
       "options": [
         "Gravity",
@@ -95,7 +95,7 @@
     },
     {
       "key": "science-008",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which part of a cell is often called its \"powerhouse\"?",
       "options": [
         "The mitochondria",
@@ -108,7 +108,7 @@
     },
     {
       "key": "science-009",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "At sea level, what is the boiling point of water in degrees Celsius?",
       "options": [
         "100 °C",
@@ -121,7 +121,7 @@
     },
     {
       "key": "science-010",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "What is the chemical symbol for gold?",
       "options": [
         "Au",
@@ -134,7 +134,7 @@
     },
     {
       "key": "science-011",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Roughly how fast does light travel in a vacuum?",
       "options": [
         "300,000 km per second",
@@ -147,7 +147,7 @@
     },
     {
       "key": "science-012",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Which blood type is known as the universal donor for red blood cells?",
       "options": [
         "O negative",

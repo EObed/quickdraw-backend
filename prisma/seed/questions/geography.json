@@ -4,7 +4,7 @@
   "questions": [
     {
       "key": "geography-001",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What is the largest ocean on Earth?",
       "options": [
         "The Pacific Ocean",
@@ -17,7 +17,7 @@
     },
     {
       "key": "geography-002",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What is the capital city of Japan?",
       "options": [
         "Tokyo",
@@ -30,7 +30,7 @@
     },
     {
       "key": "geography-003",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "On which continent is Kenya?",
       "options": [
         "Africa",
@@ -43,7 +43,7 @@
     },
     {
       "key": "geography-004",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What is the largest hot desert in the world?",
       "options": [
         "The Sahara",
@@ -56,7 +56,7 @@
     },
     {
       "key": "geography-005",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "What is the capital of Australia?",
       "options": [
         "Canberra",
@@ -69,7 +69,7 @@
     },
     {
       "key": "geography-006",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "What is the longest river in Africa?",
       "options": [
         "The Nile",
@@ -82,7 +82,7 @@
     },
     {
       "key": "geography-007",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which country has the largest population in Africa?",
       "options": [
         "Nigeria",
@@ -95,7 +95,7 @@
     },
     {
       "key": "geography-008",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "In which country is Mount Kilimanjaro?",
       "options": [
         "Tanzania",
@@ -108,7 +108,7 @@
     },
     {
       "key": "geography-009",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "What is the smallest country in the world by area?",
       "options": [
         "Vatican City",
@@ -121,7 +121,7 @@
     },
     {
       "key": "geography-010",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Lake Titicaca lies on the border between Peru and which other country?",
       "options": [
         "Bolivia",
@@ -134,7 +134,7 @@
     },
     {
       "key": "geography-011",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "The deepest known point in the world's oceans is in which trench?",
       "options": [
         "The Mariana Trench",
@@ -147,7 +147,7 @@
     },
     {
       "key": "geography-012",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Which two countries share the longest international border?",
       "options": [
         "Canada and the United States",

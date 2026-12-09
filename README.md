@@ -46,15 +46,15 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 - 2–12 players including the host (`maxPlayers`, default 12). Starting with 1 player is allowed only when `NODE_ENV=development`.
 - Display names: trimmed, repeated spaces squashed to one, 1–20 characters. Letters (any language), digits, spaces, emoji and `. , ' - _`. Unique in a room, ignoring case. A clash returns `nameTaken`.
-- No late joining: joining a room that is not `WAITING` returns `gameAlreadyStarted`. Reconnecting with an existing token is always allowed.
-- Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `LEFT`, keep their score for the results and stop counting as an active player.
+- No late joining: joining a room that is not `waiting` returns `gameAlreadyStarted`. Reconnecting with an existing token is always allowed.
+- Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `left`, keep their score for the results and stop counting as an active player.
 
 ### Host (G3)
 
 - The host is also a normal player. Only the host can start or end the game.
 - During a game the server runs the questions, so a missing host never blocks play.
-- If the host is disconnected for 60 seconds or leaves, the connected player who joined earliest becomes host (`room:host-changed`). The old host comes back as a normal player.
-- If every player is disconnected for 10 minutes, the game finishes (`ABANDONED`), or a lobby is closed.
+- If the host is disconnected for 60 seconds or leaves, the connected player who joined earliest becomes host (`room:hostChanged`). The old host comes back as a normal player.
+- If every player is disconnected for 10 minutes, the game finishes (`abandoned`), or a lobby is closed.
 
 ### Answering and closing a question (G4, §24.1)
 
@@ -90,7 +90,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - One backend instance in version one.
 - The in-memory room state decides live play. Every action for a room runs through a per-room queue, so two actions for the same room never run at the same time.
 - Every change is saved to PostgreSQL **before** it is sent to players. The database is the lasting record, used for restart recovery and results.
-- The database also guards the winning answer: only one request can change a question from `ACTIVE` to `ANSWERED`.
+- The database also guards the winning answer: only one request can change a question from `active` to `answered`.
 
 ### Room codes (G12)
 
@@ -107,12 +107,13 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 ### Changes from the guide
 
-| Topic                   | Guide says                                 | QuickDraw decision                                                                                                                                                                       |
-| ----------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No-category option (G5) | "mixed categories" (`categoryId = null`)   | Shown to players as **Mixed Bag**. Still stored as `categoryId = null`.                                                                                                                  |
-| Question count (G5)     | Any number from 5 to 30, default 10        | One of **10, 15, 20, 25, 30**, default 10. Reject any other value with `validationError`.                                                                                                |
-| Display names (G2)      | Letters, digits, spaces, basic punctuation | Also **emoji**. Punctuation is only `. , ' - _` (no `!` or `?`). Repeated spaces are squashed to one. The 20-character limit counts characters as seen on screen (👨‍👩‍👧 = 1).               |
-| Error codes (G18)       | `VALIDATION_ERROR`, `NAME_TAKEN`, …        | **camelCase**: `validationError`, `nameTaken`, …                                                                                                                                         |
-| Validation status (G18) | 400 for every bad request                  | **422** `validationError` when the request is readable but a value breaks the rules. **400** `badRequest` when it cannot be read (broken JSON). A body over 10 KB gets 413 `badRequest`. |
+| Topic                       | Guide says                                                               | QuickDraw decision                                                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No-category option (G5)     | "mixed categories" (`categoryId = null`)                                 | Shown to players as **Mixed Bag**. Still stored as `categoryId = null`.                                                                                                                                  |
+| Question count (G5)         | Any number from 5 to 30, default 10                                      | One of **10, 15, 20, 25, 30**, default 10. Reject any other value with `validationError`.                                                                                                                |
+| Display names (G2)          | Letters, digits, spaces, basic punctuation                               | Also **emoji**. Punctuation is only `. , ' - _` (no `!` or `?`). Repeated spaces are squashed to one. The 20-character limit counts characters as seen on screen (👨‍👩‍👧 = 1).                               |
+| Error codes (G18)           | `VALIDATION_ERROR`, `NAME_TAKEN`, …                                      | **camelCase**: `validationError`, `nameTaken`, …                                                                                                                                                         |
+| Validation status (G18)     | 400 for every bad request                                                | **422** `validationError` when the request is readable but a value breaks the rules. **400** `badRequest` when it cannot be read (broken JSON). A body over 10 KB gets 413 `badRequest`.                 |
+| Values sent to the frontend | ALL_CAPS enums (`IN_PROGRESS`), hyphenated events (`room:player-joined`) | **camelCase everywhere**: database enum values (`inProgress`, `allLockedOut`) and the part of an event name after the colon (`room:playerJoined`, `session:replaced`). JSON keys were already camelCase. |
 
 The shootout reserve still applies: starting a game needs at least `questionCount + 2` active questions in the chosen category (or across all categories for Mixed Bag).

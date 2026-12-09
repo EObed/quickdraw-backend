@@ -12,13 +12,13 @@ datasource db {
 // ─── Question content ────────────────────────────────────────────────
 
 enum Difficulty {
-  EASY
-  MEDIUM
-  HARD
+  easy
+  medium
+  hard
 }
 
 enum QuestionType {
-  MULTIPLE_CHOICE
+  multipleChoice
 }
 
 model Category {
@@ -37,7 +37,7 @@ model Question {
   seedKey     String           @unique
   text        String
   difficulty  Difficulty
-  type        QuestionType     @default(MULTIPLE_CHOICE)
+  type        QuestionType     @default(multipleChoice)
   explanation String
   isActive    Boolean          @default(true)
   options     QuestionOption[]
@@ -59,45 +59,45 @@ model QuestionOption {
 // ─── Rooms and players ───────────────────────────────────────────────
 
 enum RoomStatus {
-  WAITING
-  IN_PROGRESS
-  FINISHED
-  CLOSED
+  waiting
+  inProgress
+  finished
+  closed
 }
 
 enum RoomEndReason {
-  COMPLETED
-  HOST_ENDED
-  ABANDONED
-  SERVER_RESTART
+  completed
+  hostEnded
+  abandoned
+  serverRestart
 }
 
 enum GamePhase {
-  MAIN
-  SHOOTOUT
+  main
+  shootout
 }
 
 enum DecidedBy {
-  SCORE
-  SHOOTOUT
-  SHARED
+  score
+  shootout
+  shared
 }
 
 enum PlayerStatus {
-  ACTIVE
-  LEFT
+  active
+  left
 }
 
 enum ConnectionStatus {
-  CONNECTED
-  DISCONNECTED
+  connected
+  disconnected
 }
 
 enum ShootoutStatus {
-  NONE
-  CONTENDER
-  OUT
-  WINNER
+  none
+  contender
+  out
+  winner
 }
 
 model GameRoom {
@@ -108,8 +108,8 @@ model GameRoom {
   hostPlayer   GamePlayer?    @relation("RoomHost", fields: [hostPlayerId], references: [id], onDelete: SetNull)
   players      GamePlayer[]   @relation("RoomPlayers")
   questions    GameQuestion[]
-  status       RoomStatus     @default(WAITING)
-  phase        GamePhase      @default(MAIN)
+  status       RoomStatus     @default(waiting)
+  phase        GamePhase      @default(main)
   endReason    RoomEndReason?
   decidedBy    DecidedBy?
 
@@ -149,9 +149,9 @@ model GamePlayer {
   isHost           Boolean            @default(false)
   joinOrder        Int
   score            Int                @default(0)
-  status           PlayerStatus       @default(ACTIVE)
-  connectionStatus ConnectionStatus   @default(CONNECTED)
-  shootoutStatus   ShootoutStatus     @default(NONE)
+  status           PlayerStatus       @default(active)
+  connectionStatus ConnectionStatus   @default(connected)
+  shootoutStatus   ShootoutStatus     @default(none)
   shootoutPoints   Int                @default(0)
   joinedAt         DateTime           @default(now())
   lastSeenAt       DateTime           @default(now())
@@ -163,22 +163,22 @@ model GamePlayer {
 // ─── Gameplay ────────────────────────────────────────────────────────
 
 enum GameQuestionStatus {
-  PENDING
-  ACTIVE
-  ANSWERED
-  UNANSWERED
+  pending
+  active
+  answered
+  unanswered
 }
 
 enum QuestionEndReason {
-  CORRECT_ANSWER
-  TIMEOUT
-  ALL_LOCKED_OUT
-  GAME_ENDED
+  correctAnswer
+  timeout
+  allLockedOut
+  gameEnded
 }
 
 enum AnswerStatus {
-  CORRECT
-  WRONG
+  correct
+  wrong
 }
 
 model GameQuestion {
@@ -189,10 +189,10 @@ model GameQuestion {
   questionId       String?            @db.Uuid
   question         Question?          @relation(fields: [questionId], references: [id], onDelete: SetNull)
   position         Int
-  phase            GamePhase          @default(MAIN)
+  phase            GamePhase          @default(main)
   // 1–5 during a shootout, otherwise null (§24.2).
   shootoutQuestion Int?
-  status           GameQuestionStatus @default(PENDING)
+  status           GameQuestionStatus @default(pending)
   endReason        QuestionEndReason?
   // Shuffled options with opaque ids a–d and the correctOptionId. Server only (G7).
   snapshot         Json

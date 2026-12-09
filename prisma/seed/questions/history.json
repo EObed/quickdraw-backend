@@ -4,7 +4,7 @@
   "questions": [
     {
       "key": "history-001",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "In which year did World War II end?",
       "options": [
         "1945",
@@ -17,7 +17,7 @@
     },
     {
       "key": "history-002",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "Who was the first President of the United States?",
       "options": [
         "George Washington",
@@ -30,7 +30,7 @@
     },
     {
       "key": "history-003",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "Which ancient civilisation built the pyramids of Giza?",
       "options": [
         "The ancient Egyptians",
@@ -43,7 +43,7 @@
     },
     {
       "key": "history-004",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What did the Titanic hit before it sank on its first voyage in 1912?",
       "options": [
         "An iceberg",
@@ -56,7 +56,7 @@
     },
     {
       "key": "history-005",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Who was the first person to walk on the Moon?",
       "options": [
         "Neil Armstrong",
@@ -69,7 +69,7 @@
     },
     {
       "key": "history-006",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "In which year did the Berlin Wall fall?",
       "options": [
         "1989",
@@ -82,7 +82,7 @@
     },
     {
       "key": "history-007",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which country, led by Kwame Nkrumah, gained independence from Britain in 1957?",
       "options": [
         "Ghana",
@@ -95,7 +95,7 @@
     },
     {
       "key": "history-008",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Who was the first woman to serve as Prime Minister of the United Kingdom?",
       "options": [
         "Margaret Thatcher",
@@ -108,7 +108,7 @@
     },
     {
       "key": "history-009",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which ship carried the Pilgrims from England to North America in 1620?",
       "options": [
         "The Mayflower",
@@ -121,7 +121,7 @@
     },
     {
       "key": "history-010",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "The Battle of Hastings in 1066 led to the Norman conquest of which country?",
       "options": [
         "England",
@@ -134,7 +134,7 @@
     },
     {
       "key": "history-011",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "In which year did Nelson Mandela become President of South Africa?",
       "options": [
         "1994",
@@ -147,7 +147,7 @@
     },
     {
       "key": "history-012",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Which city was the capital of the Byzantine Empire?",
       "options": [
         "Constantinople",

@@ -4,7 +4,7 @@
   "questions": [
     {
       "key": "football-001",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "How many players does each team have on the pitch at the start of a football match?",
       "options": [
         "11",
@@ -17,7 +17,7 @@
     },
     {
       "key": "football-002",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "How long is a standard professional football match, not counting stoppage time?",
       "options": [
         "90 minutes",
@@ -30,7 +30,7 @@
     },
     {
       "key": "football-003",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What colour card does a referee show to send a player off?",
       "options": [
         "Red",
@@ -43,7 +43,7 @@
     },
     {
       "key": "football-004",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "In which country is the club Juventus based?",
       "options": [
         "Italy",
@@ -56,7 +56,7 @@
     },
     {
       "key": "football-005",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which country hosted the first FIFA World Cup in 1930?",
       "options": [
         "Uruguay",
@@ -69,7 +69,7 @@
     },
     {
       "key": "football-006",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which English club is nicknamed \"The Gunners\"?",
       "options": [
         "Arsenal",
@@ -82,7 +82,7 @@
     },
     {
       "key": "football-007",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which player won three FIFA World Cups with Brazil?",
       "options": [
         "Pelé",
@@ -95,7 +95,7 @@
     },
     {
       "key": "football-008",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "How many teams played at the 2026 FIFA World Cup?",
       "options": [
         "48",
@@ -108,7 +108,7 @@
     },
     {
       "key": "football-009",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which club has won the European Cup / Champions League the most times?",
       "options": [
         "Real Madrid",
@@ -121,7 +121,7 @@
     },
     {
       "key": "football-010",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which player scored the \"Hand of God\" goal at the 1986 World Cup?",
       "options": [
         "Diego Maradona",
@@ -134,7 +134,7 @@
     },
     {
       "key": "football-011",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Which country won the first Africa Cup of Nations in 1957?",
       "options": [
         "Egypt",
@@ -147,7 +147,7 @@
     },
     {
       "key": "football-012",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Which country won the first FIFA Women's World Cup in 1991?",
       "options": [
         "United States",

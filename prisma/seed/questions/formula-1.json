@@ -4,7 +4,7 @@
   "questions": [
     {
       "key": "f1-001",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "Which flag is waved when the winner crosses the finish line in Formula 1?",
       "options": [
         "The chequered flag",
@@ -17,7 +17,7 @@
     },
     {
       "key": "f1-002",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "Which team has competed in every Formula 1 World Championship season since 1950?",
       "options": [
         "Ferrari",
@@ -30,7 +30,7 @@
     },
     {
       "key": "f1-003",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "What does a red flag mean during a Formula 1 session?",
       "options": [
         "The session is stopped",
@@ -43,7 +43,7 @@
     },
     {
       "key": "f1-004",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "How many points does the winner of a Formula 1 Grand Prix receive?",
       "options": [
         "25",
@@ -56,7 +56,7 @@
     },
     {
       "key": "f1-005",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which driver won seven World Championships between 1994 and 2004?",
       "options": [
         "Michael Schumacher",
@@ -69,7 +69,7 @@
     },
     {
       "key": "f1-006",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "The Monaco Grand Prix is raced through the streets of which area?",
       "options": [
         "Monte Carlo",
@@ -82,7 +82,7 @@
     },
     {
       "key": "f1-007",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which Brazilian three-time World Champion died at the 1994 San Marino Grand Prix?",
       "options": [
         "Ayrton Senna",
@@ -95,7 +95,7 @@
     },
     {
       "key": "f1-008",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "What was the purpose of DRS (Drag Reduction System)?",
       "options": [
         "To reduce drag and help overtaking",
@@ -108,7 +108,7 @@
     },
     {
       "key": "f1-009",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which Italian circuit is known as the \"Temple of Speed\"?",
       "options": [
         "Monza",
@@ -121,7 +121,7 @@
     },
     {
       "key": "f1-010",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Who was the first Formula 1 World Champion, in 1950?",
       "options": [
         "Giuseppe Farina",
@@ -134,7 +134,7 @@
     },
     {
       "key": "f1-011",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "How many World Championships did Juan Manuel Fangio win?",
       "options": [
         "5",
@@ -147,7 +147,7 @@
     },
     {
       "key": "f1-012",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "With which team did Lewis Hamilton win his first World Championship in 2008?",
       "options": [
         "McLaren",

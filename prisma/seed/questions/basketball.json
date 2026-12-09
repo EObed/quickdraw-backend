@@ -4,7 +4,7 @@
   "questions": [
     {
       "key": "basketball-001",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "How many points is a shot from beyond the three-point line worth?",
       "options": [
         "3",
@@ -17,7 +17,7 @@
     },
     {
       "key": "basketball-002",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "How many players does each team have on the court at one time?",
       "options": [
         "5",
@@ -30,7 +30,7 @@
     },
     {
       "key": "basketball-003",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "With which NBA team did Michael Jordan win all six of his championships?",
       "options": [
         "Chicago Bulls",
@@ -43,7 +43,7 @@
     },
     {
       "key": "basketball-004",
-      "difficulty": "EASY",
+      "difficulty": "easy",
       "text": "How many points is a successful free throw worth?",
       "options": [
         "1",
@@ -56,7 +56,7 @@
     },
     {
       "key": "basketball-005",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Who invented basketball in 1891?",
       "options": [
         "James Naismith",
@@ -69,7 +69,7 @@
     },
     {
       "key": "basketball-006",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "What were the first basketball hoops made from?",
       "options": [
         "Peach baskets",
@@ -82,7 +82,7 @@
     },
     {
       "key": "basketball-007",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which player scored 100 points in a single NBA game in 1962?",
       "options": [
         "Wilt Chamberlain",
@@ -95,7 +95,7 @@
     },
     {
       "key": "basketball-008",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "Which player passed Kareem Abdul-Jabbar in 2023 to become the NBA's all-time leading scorer?",
       "options": [
         "LeBron James",
@@ -108,7 +108,7 @@
     },
     {
       "key": "basketball-009",
-      "difficulty": "MEDIUM",
+      "difficulty": "medium",
       "text": "How long is one quarter in an NBA game?",
       "options": [
         "12 minutes",
@@ -121,7 +121,7 @@
     },
     {
       "key": "basketball-010",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Which country won the 2023 FIBA Basketball World Cup?",
       "options": [
         "Germany",
@@ -134,7 +134,7 @@
     },
     {
       "key": "basketball-011",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "How many seconds is the NBA shot clock?",
       "options": [
         "24",
@@ -147,7 +147,7 @@
     },
     {
       "key": "basketball-012",
-      "difficulty": "HARD",
+      "difficulty": "hard",
       "text": "Who was the first pick in the 2003 NBA Draft?",
       "options": [
         "LeBron James",
