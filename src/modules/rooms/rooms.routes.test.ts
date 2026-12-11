@@ -66,6 +66,19 @@ describe("POST /api/rooms", () => {
     expect(token).toHaveLength(43);
   });
 
+  it("makes the host a player by default, or a spectator if they choose", async () => {
+    const playing = await createRoom();
+    const watching = await createRoom({ displayName: "Big Screen", hostRole: "spectator" });
+
+    const roleOf = async (playerId: string) =>
+      (await prisma.gamePlayer.findUniqueOrThrow({ where: { id: playerId } })).role;
+    expect(await roleOf(playing.playerId)).toBe("player");
+    expect(await roleOf(watching.playerId)).toBe("spectator");
+
+    const lobby = await get(`/api/rooms/${watching.roomCode}`);
+    expect(lobby.body.data.players[0]).toMatchObject({ isHost: true, role: "spectator" });
+  });
+
   it("stores only the token hash, never the raw token", async () => {
     const { roomCode, token } = await createRoom();
 
@@ -83,6 +96,7 @@ describe("POST /api/rooms", () => {
     ["a question count not in the list", { displayName: "Ama", questionCount: 12 }],
     ["a duration out of range", { displayName: "Ama", questionDurationSec: 5 }],
     ["an unknown field", { displayName: "Ama", isHost: true }],
+    ["an unknown host role", { displayName: "Ama", hostRole: "referee" }],
     [
       "an unknown category",
       { displayName: "Ama", categoryId: "00000000-0000-4000-8000-000000000000" },
@@ -174,6 +188,16 @@ describe("POST /api/rooms/:code/join", () => {
     expect(res.body.code).toBe("roomFull");
   });
 
+  it("doesn't give a spectating host a player seat", async () => {
+    const { roomCode } = await createRoom({ maxPlayers: 2, hostRole: "spectator" });
+    expect((await post(`/api/rooms/${roomCode}/join`, { displayName: "Kofi" })).status).toBe(201);
+    expect((await post(`/api/rooms/${roomCode}/join`, { displayName: "Esi" })).status).toBe(201);
+
+    const res = await post(`/api/rooms/${roomCode}/join`, { displayName: "Yaw" });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("roomFull");
+  });
+
   it("rejects joining a game that has started with 409 gameAlreadyStarted", async () => {
     const { roomCode } = await createRoom();
     await prisma.gameRoom.update({ where: { code: roomCode }, data: { status: "inProgress" } });
@@ -234,8 +258,20 @@ describe("GET /api/rooms/:code", () => {
       maxPlayers: 12,
       hostPlayerId: host.playerId,
       players: [
-        { id: host.playerId, displayName: "Ama", isHost: true, connectionStatus: "connected" },
-        { id: kofi.playerId, displayName: "Kofi", isHost: false, connectionStatus: "connected" },
+        {
+          id: host.playerId,
+          displayName: "Ama",
+          isHost: true,
+          role: "player",
+          connectionStatus: "connected",
+        },
+        {
+          id: kofi.playerId,
+          displayName: "Kofi",
+          isHost: false,
+          role: "player",
+          connectionStatus: "connected",
+        },
       ],
     });
   });

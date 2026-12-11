@@ -44,16 +44,17 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 ### Lobby (G2)
 
-- 2–12 players including the host (`maxPlayers`, default 12). Starting with 1 player is allowed only when `NODE_ENV=development`.
+- 2–12 answering players, including the host if they play (`maxPlayers`, default 12; a spectating host takes no seat). Starting with 1 player is allowed only when `NODE_ENV=development`.
 - Display names: trimmed, repeated spaces squashed to one, 1–20 characters. Letters (any language), digits, spaces, emoji and `. , ' - _`. Unique in a room, ignoring case. A clash returns `nameTaken`.
 - No late joining: joining a room that is not `waiting` returns `gameAlreadyStarted`. Reconnecting with an existing token is always allowed.
 - Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `left`, keep their score for the results and stop counting as an active player.
 
 ### Host (G3)
 
-- The host is also a normal player. Only the host can start or end the game.
+- When creating the room the host chooses to **play** (default) or **spectate**. Only the host can start or end the game either way.
+- A **spectating host** runs and watches the game, for example on a big screen at a games night. They see the same screens as everyone: the question, the countdown, then the correct option when the question closes. They never answer (`notPlaying`), never score, are never ranked or in a shootout, and don't take a player seat (`maxPlayers` and the 2-player minimum count answering players only). Like everyone, they see the scores only when the game ends.
 - During a game the server runs the questions, so a missing host never blocks play.
-- If the host is disconnected for 60 seconds or leaves, the connected player who joined earliest becomes host (`room:hostChanged`). The old host comes back as a normal player.
+- If the host is disconnected for 60 seconds or leaves, the connected **answering** player who joined earliest becomes host (`room:hostChanged`). The old host comes back as a normal player.
 - If every player is disconnected for 10 minutes, the game finishes (`abandoned`), or a lobby is closed.
 
 ### Answering and closing a question (G4, §24.1)
@@ -116,5 +117,6 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 | Validation status (G18)     | 400 for every bad request                                                | **422** `validationError` when the request is readable but a value breaks the rules. **400** `badRequest` when it cannot be read (broken JSON). A body over 10 KB gets 413 `badRequest`.                                                                                                         |
 | Values sent to the frontend | ALL_CAPS enums (`IN_PROGRESS`), hyphenated events (`room:player-joined`) | **camelCase everywhere**: database enum values (`inProgress`, `allLockedOut`) and the part of an event name after the colon (`room:playerJoined`, `session:replaced`). JSON keys were already camelCase.                                                                                         |
 | Rate limiting (G16)         | Count by client IP (`trust proxy`)                                       | The browser never calls this API: the Next.js server does, for every player. It sends the player's IP in `X-QuickDraw-Client-IP` together with `X-QuickDraw-Proxy-Secret`; the API trusts that IP only when the secret matches `FRONTEND_PROXY_SECRET`, otherwise it counts the caller's own IP. |
+| Host role (new)             | The host always plays                                                    | The host chooses `hostRole`: `player` (default) or `spectator` (runs and watches, never answers or scores, takes no seat).                                                                                                                                                                       |
 
 The shootout reserve still applies: starting a game needs at least `questionCount + 2` active questions in the chosen category (or across all categories for Mixed Bag).

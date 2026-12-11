@@ -88,6 +88,11 @@ enum PlayerStatus {
   left
 }
 
+enum PlayerRole {
+  player
+  spectator
+}
+
 enum ConnectionStatus {
   connected
   disconnected
@@ -147,6 +152,8 @@ model GamePlayer {
   // HMAC of the guest token; the raw token is never stored (G14).
   tokenHash        String             @unique
   isHost           Boolean            @default(false)
+  // "spectator": a host who runs the game (e.g. on a big screen) but never answers or scores.
+  role             PlayerRole         @default(player)
   joinOrder        Int
   score            Int                @default(0)
   status           PlayerStatus       @default(active)

@@ -73,14 +73,21 @@ export const roomSettingsSchema = z.strictObject({
     .min(REVEAL_DURATION_SEC.min)
     .max(REVEAL_DURATION_SEC.max)
     .default(REVEAL_DURATION_SEC.default),
+  // Answering players only: a spectating host doesn't take a seat.
   maxPlayers: z.int().min(MAX_PLAYERS.min).max(MAX_PLAYERS.max).default(MAX_PLAYERS.default),
 });
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>;
 
-// POST /api/rooms: the host's name plus the room settings, side by side. Missing settings get their default.
+// "player" answers and scores. "spectator" is a host who only runs and watches the game, for example
+// on a big screen at a games night: never answers, never scores, doesn't take a player seat.
+export const PLAYER_ROLES = ["player", "spectator"] as const;
+export type PlayerRoleValue = (typeof PLAYER_ROLES)[number];
+
+// POST /api/rooms: the host's name and role plus the room settings, side by side. Missing fields get their default.
 export const createRoomBodySchema = z.strictObject({
   displayName: displayNameSchema,
+  hostRole: z.enum(PLAYER_ROLES).default("player"),
   ...roomSettingsSchema.shape,
 });
 
@@ -109,6 +116,7 @@ export type LobbyPlayer = {
   id: string;
   displayName: string;
   isHost: boolean;
+  role: PlayerRoleValue;
   connectionStatus: ConnectionStatusValue;
 };
 

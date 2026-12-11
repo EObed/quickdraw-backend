@@ -15,6 +15,8 @@ export type Stage = "lobby" | "question" | "reveal" | "shootoutIntro" | "results
 export type RoomEndReason = "completed" | "hostEnded" | "abandoned" | "serverRestart";
 export type DecidedBy = "score" | "shootout" | "shared";
 export type PlayerStatus = "active" | "left";
+// "spectator": a host who runs and watches the game but never answers, scores or ranks.
+export type PlayerRole = "player" | "spectator";
 export type ConnectionStatus = "connected" | "disconnected";
 export type ShootoutStatus = "none" | "contender" | "out" | "winner";
 export type QuestionStatus = "pending" | "active" | "answered" | "unanswered";
@@ -40,6 +42,7 @@ export type PlayerState = {
   displayName: string;
   joinOrder: number;
   isHost: boolean;
+  role: PlayerRole;
   score: number;
   status: PlayerStatus;
   connection: ConnectionStatus;
@@ -231,6 +234,7 @@ export type RoomEvents = {
     endReason: RoomEndReason;
     decidedBy: DecidedBy;
     winnerIds: string[];
+    // Answering players only: a spectating host is never ranked.
     standings: { playerId: string; displayName: string; score: number; status: PlayerStatus }[];
     shootout: {
       contenderIds: string[];

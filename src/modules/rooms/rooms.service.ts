@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { prisma } from "../../db/prisma.js";
-import { Prisma, RoomStatus } from "../../generated/prisma/client.js";
+import { PlayerRole, Prisma, RoomStatus } from "../../generated/prisma/client.js";
 import { allowedQuestionCounts } from "../../shared/game.js";
 import {
   normalizeName,
@@ -50,7 +50,7 @@ async function checkEnoughQuestions(
 export async function createRoom(
   body: z.output<typeof createRoomBodySchema>,
 ): Promise<PlayerSessionData> {
-  const { displayName, ...settings } = body;
+  const { displayName, hostRole, ...settings } = body;
   await checkEnoughQuestions(settings.categoryId, settings.questionCount);
 
   const { token, tokenHash } = createGuestToken();
@@ -70,6 +70,7 @@ export async function createRoom(
                 normalizedName: normalizeName(displayName),
                 tokenHash,
                 isHost: true,
+                role: hostRole,
                 joinOrder: 1,
               },
             },
@@ -109,12 +110,12 @@ export async function joinRoom(
       if (!room) throw new AppError("roomNotFound");
       if (room.status !== RoomStatus.waiting) throw new AppError("gameAlreadyStarted");
 
-      const players = await tx.gamePlayer.aggregate({
-        where: { roomId: room.id },
-        _count: true,
-        _max: { joinOrder: true },
-      });
-      if (players._count >= room.maxPlayers) throw new AppError("roomFull");
+      // A spectating host doesn't take a player seat, but still has a join order.
+      const [seatsTaken, players] = await Promise.all([
+        tx.gamePlayer.count({ where: { roomId: room.id, role: PlayerRole.player } }),
+        tx.gamePlayer.aggregate({ where: { roomId: room.id }, _max: { joinOrder: true } }),
+      ]);
+      if (seatsTaken >= room.maxPlayers) throw new AppError("roomFull");
 
       const player = await tx.gamePlayer.create({
         data: {
@@ -154,7 +155,7 @@ export async function getRoomLobby(code: string): Promise<RoomLobbyData> {
       maxPlayers: true,
       hostPlayerId: true,
       players: {
-        select: { id: true, displayName: true, isHost: true, connectionStatus: true },
+        select: { id: true, displayName: true, isHost: true, role: true, connectionStatus: true },
         orderBy: { joinOrder: "asc" },
       },
     },
