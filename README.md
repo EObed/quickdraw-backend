@@ -59,7 +59,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - If the host is disconnected for 60 seconds or leaves, the connected **answering** player who joined earliest becomes host (`room:hostChanged`). A leaving host hands the role on at once. If nobody is connected, the earliest-joined answering player still in the room takes it. The old host comes back as a normal player.
 - After 60 seconds, the role only moves to someone who is **connected**. If nobody else is connected either, the host keeps it and the 60 seconds start again.
 - A disconnected player stays in the room with their score. They don't hold a question open: if everyone still connected has answered wrong, it closes at once.
-- If every player is disconnected for 10 minutes, the game finishes (`abandoned`), or a lobby is closed.
+- If every player is disconnected for 10 minutes, the game finishes (`abandoned`), or a lobby is closed. A connected **spectating host counts** as someone still there. Anyone reconnecting within the 10 minutes cancels it. An abandoned game is ranked on the scores so far: players who only disconnected (not left) can still win.
 
 ### Answering and closing a question (G4, §24.1)
 

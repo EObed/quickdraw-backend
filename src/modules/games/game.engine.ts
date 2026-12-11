@@ -517,7 +517,7 @@ export function leave(
       state.status = "closed";
       state.endedAt = ctx.now;
     }
-    return { ok: true, state, effects };
+    return { ok: true, state, effects: [...effects, ...startAbandonTimer(current, state, ctx)] };
   }
 
   const live = state.questions[state.currentQuestionIndex]!;
@@ -531,6 +531,7 @@ export function leave(
     // The leaver was the last player who hadn't answered yet (G4).
     effects.push(...closeQuestion(state, "allLockedOut", ctx));
   }
+  effects.push(...startAbandonTimer(current, state, ctx));
   return { ok: true, state, effects };
 }
 
@@ -538,6 +539,24 @@ export function leave(
 
 // How long the host may be disconnected before the role moves on (G3).
 export const HOST_TRANSFER_MS = 60_000;
+// How long a room may have nobody connected before a game is abandoned or a lobby closes (G3).
+export const ABANDON_MS = 10 * 60_000;
+
+// True when nobody still in the room is connected. A connected spectating host counts as someone
+// being there (decided 2026-12-11): they are still running the game and can end it.
+function nobodyConnected(state: RoomState): boolean {
+  return state.players.every((p) => p.status === "left" || p.connection === "disconnected");
+}
+
+// Starts the abandon timer when an action takes the room from "someone connected" to "nobody
+// connected" and the room is still open.
+function startAbandonTimer(before: RoomState, after: RoomState, ctx: EngineContext): Effect[] {
+  const open = after.status === "waiting" || after.status === "inProgress";
+  if (!open || nobodyConnected(before) || !nobodyConnected(after)) return [];
+  return [
+    { type: "setTimer", at: ctx.now + ABANDON_MS, timer: { slot: "abandon", kind: "abandon" } },
+  ];
+}
 
 // A player's socket dropped. They stay in the room with their score. A disconnected host has
 // HOST_TRANSFER_MS to come back before the role moves on. A disconnected player doesn't hold a
@@ -569,6 +588,7 @@ export function playerDisconnected(
       timer: { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: player.id },
     });
   }
+  effects.push(...startAbandonTimer(current, state, ctx));
 
   const live = state.questions[state.currentQuestionIndex];
   if (state.stage === "question" && live?.status === "active" && everyoneLockedOut(state, live)) {
@@ -600,7 +620,25 @@ export function playerReconnected(
     broadcast("room:playerReconnected", { playerId: player.id, stateVersion: nextVersion(state) }),
   ];
   if (player.id === state.hostPlayerId) effects.push({ type: "clearTimer", slot: "hostTransfer" });
+  // Someone is back, so the room isn't abandoned.
+  if (nobodyConnected(current)) effects.push({ type: "clearTimer", slot: "abandon" });
   return { ok: true, state, effects };
+}
+
+// The abandon timer fired: nobody has been connected for ABANDON_MS (G3). A game stops at once as
+// abandoned (like everyone leaving); a lobby closes. If anyone came back, nothing happens.
+export function abandonDue(current: RoomState, ctx: EngineContext): EngineResult {
+  const open = current.status === "waiting" || current.status === "inProgress";
+  if (!open || !nobodyConnected(current)) return { ok: true, state: current, effects: [] };
+
+  const state = structuredClone(current);
+  state.lastActivityAt = ctx.now;
+  if (state.status === "waiting") {
+    state.status = "closed";
+    state.endedAt = ctx.now;
+    return { ok: true, state, effects: [] };
+  }
+  return { ok: true, state, effects: stopGame(state, "abandoned", ctx) };
 }
 
 // The host-transfer timer fired: the host has been disconnected for HOST_TRANSFER_MS. The role goes

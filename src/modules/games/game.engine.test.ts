@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  ABANDON_MS,
+  abandonDue,
   ANSWER_GRACE_MS,
   buildSnapshot,
   endGame,
@@ -1376,5 +1378,118 @@ describe("disconnects and host transfer", () => {
     playerReconnected(state, { playerId: "p2" }, makeContext());
     hostTransferDue(state, { hostPlayerId: "p1" }, makeContext());
     expect(state).toEqual(before);
+  });
+});
+
+describe("the 10-minute abandon rule", () => {
+  const ABANDON_TIMER = { slot: "abandon", kind: "abandon" } as const;
+  const ctxAt = (now: number) => makeContext({ now });
+  const disconnect = (state: RoomState, playerId: string, now = START + 1_000) =>
+    expectOk(playerDisconnected(state, { playerId }, ctxAt(now)));
+  const dropAll = (state: RoomState, ids: string[]) =>
+    ids.reduce((s, id) => disconnect(s, id).state, state);
+
+  function startedGame(hostRole: "player" | "spectator" = "player") {
+    return expectOk(
+      startGame(
+        makeLobby(3, {}, hostRole),
+        { playerId: "p1", questions: makeQuestions(12) },
+        makeContext(),
+      ),
+    ).state;
+  }
+
+  it("starts a 10-minute timer when the last connected person drops", () => {
+    const twoGone = dropAll(makeLobby(3), ["p1", "p2"]);
+    const result = disconnect(twoGone, "p3", START + 5_000);
+
+    expect(result.effects).toContainEqual({
+      type: "setTimer",
+      at: START + 5_000 + ABANDON_MS,
+      timer: ABANDON_TIMER,
+    });
+  });
+
+  it("doesn't start it while anyone is still connected", () => {
+    const result = disconnect(makeLobby(3), "p2");
+    expect(result.effects.some((e) => e.type === "setTimer" && e.timer.slot === "abandon")).toBe(
+      false,
+    );
+  });
+
+  it("counts a connected spectating host as someone still there", () => {
+    const players = dropAll(startedGame("spectator"), ["p2", "p3"]);
+    // Only the big screen (p1) is connected: no abandon timer, and its own timer check agrees.
+    expect(expectOk(abandonDue(players, ctxAt(START + ABANDON_MS))).state).toBe(players);
+
+    const result = disconnect(players, "p1");
+    expect(result.effects).toContainEqual(expect.objectContaining({ timer: ABANDON_TIMER }));
+  });
+
+  it("starts it when the last connected person leaves and only disconnected players remain", () => {
+    const lobby = disconnect(makeLobby(2), "p2").state;
+    const result = expectOk(leave(lobby, { playerId: "p1" }, ctxAt(START + 2_000)));
+
+    expect(result.state.status).toBe("waiting");
+    expect(result.effects).toContainEqual({
+      type: "setTimer",
+      at: START + 2_000 + ABANDON_MS,
+      timer: ABANDON_TIMER,
+    });
+  });
+
+  it("cancels the timer when someone comes back", () => {
+    const empty = dropAll(makeLobby(3), ["p1", "p2", "p3"]);
+    const back = expectOk(playerReconnected(empty, { playerId: "p2" }, ctxAt(START + 60_000)));
+    expect(back.effects).toContainEqual({ type: "clearTimer", slot: "abandon" });
+
+    // A second person coming back has nothing more to cancel.
+    const again = expectOk(
+      playerReconnected(back.state, { playerId: "p3" }, ctxAt(START + 61_000)),
+    );
+    expect(again.effects.some((e) => e.type === "clearTimer" && e.slot === "abandon")).toBe(false);
+
+    // And if the old timer fires anyway, it does nothing.
+    expect(expectOk(abandonDue(back.state, ctxAt(START + ABANDON_MS))).state).toBe(back.state);
+  });
+
+  it("closes a lobby when the timer runs out", () => {
+    const empty = dropAll(makeLobby(3), ["p1", "p2", "p3"]);
+    const result = expectOk(abandonDue(empty, ctxAt(START + 1_000 + ABANDON_MS)));
+
+    expect(result.state).toMatchObject({ status: "closed", endedAt: START + 1_000 + ABANDON_MS });
+    expect(result.effects).toEqual([]);
+  });
+
+  it("stops a game as abandoned when the timer runs out, ranked on the scores so far", () => {
+    const game = startedGame();
+    game.players[2]!.score = 2;
+    const empty = dropAll(game, ["p1", "p2", "p3"]);
+    const result = expectOk(abandonDue(empty, ctxAt(START + 1_000 + ABANDON_MS)));
+
+    expect(result.state).toMatchObject({ status: "finished", endReason: "abandoned" });
+    expect(result.state.questions[0]!.endReason).toBe("gameEnded");
+    expect(result.effects.map((e) => ("event" in e ? e.event : e.type))).toEqual([
+      "clearTimer",
+      "game:finished",
+    ]);
+    // They only disconnected, they didn't leave, so the top scorer still wins.
+    expect(result.effects.at(-1)).toMatchObject({
+      payload: { endReason: "abandoned", winnerIds: ["p3"] },
+    });
+  });
+
+  it("does nothing after the game has finished", () => {
+    const game = startedGame();
+    game.players[1]!.score = 1;
+    const over = expectOk(endGame(game, { playerId: "p1" }, makeContext())).state;
+    expect(expectOk(abandonDue(over, ctxAt(START + ABANDON_MS))).state).toBe(over);
+  });
+
+  it("never changes the state it was given", () => {
+    const empty = dropAll(startedGame(), ["p1", "p2", "p3"]);
+    const before = structuredClone(empty);
+    abandonDue(empty, makeContext());
+    expect(empty).toEqual(before);
   });
 });
