@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANSWER_GRACE_MS,
   buildSnapshot,
+  endGame,
   questionDeadlinePassed,
   revealOver,
   startGame,
@@ -838,5 +839,156 @@ describe("finishing the game", () => {
       "p3",
       "p2",
     ]);
+  });
+});
+
+describe("endGame", () => {
+  const ENDED_AT = START + 10_000;
+
+  // A 10-question game where p2 has won question 1 and question 2 is live.
+  function midGame(hostRole: "player" | "spectator" = "player") {
+    const { state: started } = expectOk(
+      startGame(
+        makeLobby(3, {}, hostRole),
+        { playerId: "p1", questions: makeQuestions(12) },
+        makeContext(),
+      ),
+    );
+    const first = started.questions[0]!;
+    const { state: inReveal } = expectOk(
+      submitAnswer(
+        started,
+        { playerId: "p2", questionId: first.id, optionId: first.snapshot.correctOptionId },
+        makeContext({ now: START + 1_000 }),
+      ),
+    );
+    const { state } = expectOk(
+      revealOver(inReveal, makeContext({ now: inReveal.nextQuestionAt! })),
+    );
+    return { state, inReveal };
+  }
+
+  const end = (state: RoomState, playerId = "p1") =>
+    endGame(state, { playerId }, makeContext({ now: ENDED_AT }));
+
+  it("closes the live question and goes straight to the results, with the scores so far", () => {
+    const { state } = midGame();
+    const result = expectOk(end(state));
+
+    expect(result.state).toMatchObject({
+      status: "finished",
+      stage: "results",
+      endReason: "hostEnded",
+      decidedBy: "score",
+      endedAt: ENDED_AT,
+    });
+    expect(result.state.questions[1]).toMatchObject({
+      status: "unanswered",
+      endReason: "gameEnded",
+      endedAt: ENDED_AT,
+    });
+    // Questions never reached stay unplayed.
+    expect(result.state.questions.slice(2).every((q) => q.status === "pending")).toBe(true);
+
+    // No question:closed and no reveal: the timer is cancelled and the results follow at once.
+    expect(result.effects).toEqual([
+      { type: "clearTimer", slot: "progress" },
+      {
+        type: "broadcast",
+        event: "game:finished",
+        payload: {
+          endReason: "hostEnded",
+          decidedBy: "score",
+          winnerIds: ["p2"],
+          standings: [
+            { playerId: "p2", displayName: "Player 2", score: 1, status: "active" },
+            { playerId: "p1", displayName: "Player 1", score: 0, status: "active" },
+            { playerId: "p3", displayName: "Player 3", score: 0, status: "active" },
+          ],
+          shootout: null,
+          stateVersion: result.state.stateVersion,
+        },
+      },
+    ]);
+  });
+
+  it("also ends the game during a reveal, skipping the rest of it", () => {
+    const { inReveal } = midGame();
+    const result = expectOk(end(inReveal));
+
+    expect(result.state).toMatchObject({
+      status: "finished",
+      stage: "results",
+      nextQuestionAt: null,
+    });
+    // The question had already closed with a winner; that doesn't change.
+    expect(result.state.questions[0]).toMatchObject({
+      status: "answered",
+      endReason: "correctAnswer",
+    });
+    expect(result.effects.map((e) => ("event" in e ? e.event : e.type))).toEqual([
+      "clearTimer",
+      "game:finished",
+    ]);
+  });
+
+  it("lets a spectating host end the game", () => {
+    const { state } = midGame("spectator");
+    expect(expectOk(end(state)).state.status).toBe("finished");
+  });
+
+  it("only lets the host end the game", () => {
+    const { state } = midGame();
+    expect(end(state, "p2")).toEqual({ ok: false, code: "notHost" });
+    expect(end(state, "stranger")).toEqual({ ok: false, code: "notHost" });
+  });
+
+  it("changes nothing in the lobby or after the game has finished", () => {
+    const lobby = makeLobby();
+    expect(expectOk(end(lobby))).toEqual({ ok: true, state: lobby, effects: [] });
+
+    const finishedState = expectOk(end(midGame().state)).state;
+    expect(expectOk(end(finishedState))).toEqual({ ok: true, state: finishedState, effects: [] });
+  });
+
+  it("turns away answers and ignores old timers after the end", () => {
+    const { state } = midGame();
+    const live = state.questions[1]!;
+    const ended = expectOk(end(state)).state;
+
+    expect(
+      submitAnswer(
+        ended,
+        { playerId: "p3", questionId: live.id, optionId: live.snapshot.correctOptionId },
+        makeContext({ now: ENDED_AT + 1 }),
+      ),
+    ).toEqual({ ok: false, code: "questionClosed" });
+
+    const lateDeadline = expectOk(
+      questionDeadlinePassed(ended, { questionId: live.id }, makeContext({ now: live.endsAt! })),
+    );
+    expect(lateDeadline).toEqual({ ok: true, state: ended, effects: [] });
+    expect(expectOk(revealOver(ended, makeContext({ now: ENDED_AT + 60_000 })))).toEqual({
+      ok: true,
+      state: ended,
+      effects: [],
+    });
+  });
+
+  it("doesn't finish when players are level at the top: the shootout decides (Phase 3.5)", () => {
+    // Nobody has scored yet, so everyone is level on 0.
+    const { state: started } = expectOk(
+      startGame(makeLobby(3), { playerId: "p1", questions: makeQuestions(12) }, makeContext()),
+    );
+    const result = expectOk(end(started));
+    expect(result.state.status).toBe("inProgress");
+    expect(result.effects.some((e) => "event" in e && e.event === "game:finished")).toBe(false);
+  });
+
+  it("never changes the state it was given", () => {
+    const { state } = midGame();
+    const before = structuredClone(state);
+    end(state);
+    expect(state).toEqual(before);
   });
 });

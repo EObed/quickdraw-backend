@@ -61,8 +61,9 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 - One attempt per player per question. A wrong answer locks that player out of that question.
 - The first correct answer earns 1 point and closes the question.
-- A question also closes when time runs out, or when every active, connected player has answered wrong. Nobody gets a point.
+- A question also closes when time runs out, or when every active, connected player has answered wrong. Nobody gets a point. "Everyone locked out" needs at least one connected player: if nobody is connected, the question runs until time is up.
 - After every close, everyone sees "answered" and the correct option for `revealDurationSec` (3–8 s, default 4), then the next question. The next question is never sent early.
+- **The host ending the game is the exception:** a live question closes (`gameEnded`) and everyone goes **straight to the results**, with no reveal. The game is ranked on the scores so far.
 - Nobody learns who answered correctly except the winner, who is told privately.
 
 ### Scores (§24.1)
@@ -105,7 +106,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 - The backend sets no cookies: the frontend (Vercel) and backend (Render) are on different sites, so many browsers would block them.
 - Creating or joining a room returns a random token in the JSON reply. The token lives in an httpOnly cookie on the frontend's own site (`qd_session_<CODE>`), so browser scripts can't read it, and is only ever sent by the Next.js server, as `Authorization: Bearer <token>` for REST.
-- The browser's socket authenticates with a single-use, 60-second ticket from `POST /api/rooms/:code/socket-ticket`. The handshake does not accept the token. (Frontend change request: *QuickDraw Backend - Socket Ticket.pdf*.)
+- The browser's socket authenticates with a single-use, 60-second ticket from `POST /api/rooms/:code/socket-ticket`. The handshake does not accept the token. (Frontend change request: _QuickDraw Backend - Socket Ticket.pdf_.)
 - The database stores only `HMAC-SHA256(GUEST_TOKEN_SECRET, token)`, never the raw token. Tokens are never logged.
 
 ### Changes from the guide
@@ -120,6 +121,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 | Values sent to the frontend | ALL_CAPS enums (`IN_PROGRESS`), hyphenated events (`room:player-joined`) | **camelCase everywhere**: database enum values (`inProgress`, `allLockedOut`) and the part of an event name after the colon (`room:playerJoined`, `session:replaced`). JSON keys were already camelCase.                                                                                         |
 | Rate limiting (G16)         | Count by client IP (`trust proxy`)                                       | The browser never calls this API: the Next.js server does, for every player. It sends the player's IP in `X-QuickDraw-Client-IP` together with `X-QuickDraw-Proxy-Secret`; the API trusts that IP only when the secret matches `FRONTEND_PROXY_SECRET`, otherwise it counts the caller's own IP. |
 | Host role (new)             | The host always plays                                                    | The host chooses `hostRole`: `player` (default) or `spectator` (runs and watches, never answers or scores, takes no seat).                                                                                                                                                                       |
+| Host ends the game (§24.1)  | The reveal is shown after every close                                    | Not when the host ends the game: players go straight to the results, and `game:finished` takes the place of `question:closed`.                                                                                                                                                                   |
 | Leavers and the win (new)   | Only says a shootout contender who leaves is out                         | The same rule applies to the main game: a player who left keeps their points in the results but can't win.                                                                                                                                                                                       |
 
 The shootout reserve still applies: starting a game needs at least `questionCount + 2` active questions in the chosen category (or across all categories for Mixed Bag).

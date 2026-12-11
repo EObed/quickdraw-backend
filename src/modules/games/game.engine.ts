@@ -430,3 +430,35 @@ function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineC
     }),
   ];
 }
+
+// ─── Ending early (§7 step 10, G9) ───────────────────────────────────
+
+// The host ends the game early. A live question closes as gameEnded and everyone goes straight to
+// the results, with no reveal (decided 2026-12-11): game:finished takes the place of question:closed.
+// The game is ranked on the scores so far. Ending a game that isn't running changes nothing.
+export function endGame(
+  current: RoomState,
+  action: { playerId: string },
+  ctx: EngineContext,
+): EngineResult {
+  if (action.playerId !== current.hostPlayerId) return { ok: false, code: "notHost" };
+  // TODO (Phase 3.5): ending during a shootout (the most shootout points wins).
+  if (current.status !== "inProgress" || current.phase !== "main") {
+    return { ok: true, state: current, effects: [] };
+  }
+
+  const state = structuredClone(current);
+  const live = state.questions[state.currentQuestionIndex];
+  if (state.stage === "question" && live?.status === "active") {
+    live.status = "unanswered";
+    live.endReason = "gameEnded";
+    live.endedAt = ctx.now;
+  }
+
+  // Cancels the deadline or reveal timer, so it can't fire after the results.
+  const effects: Effect[] = [
+    { type: "clearTimer", slot: "progress" },
+    ...finishMainGame(state, "hostEnded", ctx),
+  ];
+  return { ok: true, state, effects };
+}
