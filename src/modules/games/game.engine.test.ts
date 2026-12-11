@@ -9,6 +9,7 @@ import {
   hostTransferDue,
   leave,
   playerDisconnected,
+  playerJoined,
   playerReconnected,
   questionDeadlinePassed,
   revealOver,
@@ -1491,5 +1492,46 @@ describe("the 10-minute abandon rule", () => {
     const before = structuredClone(empty);
     abandonDue(empty, makeContext());
     expect(empty).toEqual(before);
+  });
+});
+
+describe("playerJoined", () => {
+  const p4 = { id: "p4", displayName: "Player 4", joinOrder: 4 };
+  const join = (state: RoomState) => expectOk(playerJoined(state, { player: p4 }, makeContext()));
+
+  it("adds the player to the lobby as a connected, answering player", () => {
+    const result = join(makeLobby(3));
+
+    expect(result.state.players[3]).toMatchObject({
+      ...p4,
+      isHost: false,
+      role: "player",
+      score: 0,
+      status: "active",
+      connection: "connected",
+    });
+    expect(result.effects).toEqual([
+      {
+        type: "broadcast",
+        event: "room:playerJoined",
+        payload: { playerId: "p4", displayName: "Player 4", stateVersion: 1 },
+      },
+    ]);
+  });
+
+  it("cancels the abandon timer when someone joins an empty-looking lobby", () => {
+    const lobby = makeLobby(1);
+    lobby.players[0]!.connection = "disconnected";
+    expect(join(lobby).effects).toContainEqual({ type: "clearTimer", slot: "abandon" });
+  });
+
+  it("changes nothing once the game has started, or for a player already there", () => {
+    const started = expectOk(
+      startGame(makeLobby(3), { playerId: "p1", questions: makeQuestions(12) }, makeContext()),
+    ).state;
+    expect(join(started)).toEqual({ ok: true, state: started, effects: [] });
+
+    const joined = join(makeLobby(3)).state;
+    expect(join(joined)).toEqual({ ok: true, state: joined, effects: [] });
   });
 });

@@ -1,0 +1,169 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ANSWER_GRACE_MS, HOST_TRANSFER_MS } from "./game.engine.js";
+import { GameManager } from "./game.manager.js";
+import { makeLobby, makeQuestions, seededRandom, START } from "./engine-test-helpers.js";
+import type { BroadcastEffect, SendEffect } from "./game.types.js";
+
+const ROOM = "room-1";
+const QUESTION_MS = 20_000;
+const REVEAL_MS = 4_000;
+
+describe("GameManager", () => {
+  let delivered: (BroadcastEffect | SendEffect)[];
+  let manager: GameManager;
+
+  beforeEach(() => {
+    // Fake timers also fake Date.now, so the manager's clock moves only when the test says so.
+    vi.useFakeTimers({ now: START });
+    delivered = [];
+    let id = 0;
+    manager = new GameManager({
+      deliver: (_roomId, message) => delivered.push(message),
+      allowSoloStart: false,
+      random: seededRandom(),
+      newId: () => `gq-${++id}`,
+    });
+    manager.addRoom(makeLobby(3, { questionCount: 3 }));
+  });
+
+  afterEach(() => {
+    manager.stop();
+    vi.useRealTimers();
+  });
+
+  const events = () => delivered.map((message) => message.event);
+  const start = () =>
+    manager.dispatch(ROOM, { type: "startGame", playerId: "p1", questions: makeQuestions(5) });
+  const live = () => {
+    const state = manager.getRoom(ROOM)!;
+    return state.questions[state.currentQuestionIndex]!;
+  };
+  const answerCorrectly = (playerId: string) =>
+    manager.dispatch(ROOM, {
+      type: "submitAnswer",
+      playerId,
+      questionId: live().id,
+      optionId: live().snapshot.correctOptionId,
+    });
+
+  it("replies roomNotFound for a room it doesn't have", async () => {
+    await expect(manager.dispatch("nope", { type: "leave", playerId: "p1" })).resolves.toEqual({
+      ok: false,
+      code: "roomNotFound",
+    });
+  });
+
+  it("keeps the new state and delivers the messages when the engine accepts an action", async () => {
+    const result = await start();
+
+    expect(result.ok).toBe(true);
+    expect(manager.getRoom(ROOM)?.status).toBe("inProgress");
+    expect(events()).toEqual(["game:started", "question:new"]);
+    // The question's deadline timer is waiting.
+    expect(manager.timerCount).toBe(1);
+  });
+
+  it("changes nothing and delivers nothing when the engine rejects an action", async () => {
+    const before = manager.getRoom(ROOM);
+    const result = await manager.dispatch(ROOM, {
+      type: "startGame",
+      playerId: "p2",
+      questions: makeQuestions(5),
+    });
+
+    expect(result).toEqual({ ok: false, code: "notHost" });
+    expect(manager.getRoom(ROOM)).toBe(before);
+    expect(delivered).toEqual([]);
+    expect(manager.timerCount).toBe(0);
+  });
+
+  it("closes a question when its deadline timer fires, then shows the next after the reveal", async () => {
+    await start();
+
+    await vi.advanceTimersByTimeAsync(QUESTION_MS + ANSWER_GRACE_MS - 1);
+    expect(events()).toEqual(["game:started", "question:new"]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events().at(-1)).toBe("question:closed");
+    expect(manager.getRoom(ROOM)?.stage).toBe("reveal");
+
+    await vi.advanceTimersByTimeAsync(REVEAL_MS);
+    expect(events().at(-1)).toBe("question:new");
+    expect(manager.getRoom(ROOM)?.currentQuestionIndex).toBe(1);
+  });
+
+  it("replaces the deadline timer when a correct answer closes the question early", async () => {
+    await start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await answerCorrectly("p2");
+    expect(manager.timerCount).toBe(1);
+
+    // Past the old deadline: still exactly one close for question 1, and question 2 is live.
+    await vi.advanceTimersByTimeAsync(QUESTION_MS);
+    expect(events().filter((event) => event === "question:closed")).toHaveLength(1);
+    expect(manager.getRoom(ROOM)?.currentQuestionIndex).toBe(1);
+  });
+
+  it("gives one winner when two correct answers arrive together", async () => {
+    await start();
+    const [first, second] = await Promise.all([answerCorrectly("p2"), answerCorrectly("p3")]);
+
+    expect(first.ok).toBe(true);
+    expect(second).toEqual({ ok: false, code: "questionClosed" });
+    expect(manager.getRoom(ROOM)?.players.map((p) => p.score)).toEqual([0, 1, 0]);
+  });
+
+  it("plays a whole game on its own timers and leaves no timers behind", async () => {
+    await start();
+    await answerCorrectly("p2");
+    // Questions 2 and 3 time out: well over (20.3 s + 4 s) × 3 later, the game is over.
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+    expect(manager.getRoom(ROOM)).toMatchObject({ status: "finished", endReason: "completed" });
+    expect(events().at(-1)).toBe("game:finished");
+    expect(manager.timerCount).toBe(0);
+  });
+
+  it("cancels a timer when the engine says so: a host back in time keeps the role", async () => {
+    await manager.dispatch(ROOM, { type: "playerDisconnected", playerId: "p1" });
+    await vi.advanceTimersByTimeAsync(HOST_TRANSFER_MS / 2);
+    await manager.dispatch(ROOM, { type: "playerReconnected", playerId: "p1" });
+
+    await vi.advanceTimersByTimeAsync(HOST_TRANSFER_MS);
+    expect(manager.getRoom(ROOM)?.hostPlayerId).toBe("p1");
+    expect(events()).not.toContain("room:hostChanged");
+  });
+
+  it("hands on the host role when the host-transfer timer fires", async () => {
+    await manager.dispatch(ROOM, { type: "playerDisconnected", playerId: "p1" });
+    await vi.advanceTimersByTimeAsync(HOST_TRANSFER_MS);
+
+    expect(manager.getRoom(ROOM)?.hostPlayerId).toBe("p2");
+    expect(events().at(-1)).toBe("room:hostChanged");
+  });
+
+  it("adds a player who joins the lobby and tells everyone", async () => {
+    await manager.dispatch(ROOM, {
+      type: "playerJoined",
+      player: { id: "p4", displayName: "Player 4", joinOrder: 4 },
+    });
+
+    expect(manager.getRoom(ROOM)?.players.map((p) => p.id)).toEqual(["p1", "p2", "p3", "p4"]);
+    expect(delivered).toEqual([
+      {
+        type: "broadcast",
+        event: "room:playerJoined",
+        payload: { playerId: "p4", displayName: "Player 4", stateVersion: 1 },
+      },
+    ]);
+  });
+
+  it("stop() cancels every timer", async () => {
+    await start();
+    manager.stop();
+    expect(manager.timerCount).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(QUESTION_MS + ANSWER_GRACE_MS);
+    expect(events()).not.toContain("question:closed");
+  });
+});

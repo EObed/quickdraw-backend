@@ -117,6 +117,44 @@ export function createLobbyState(room: {
   };
 }
 
+// A player joined the lobby. The REST join route has already checked the lobby rules (G2) and saved
+// them; this adds them to the live state and tells everyone. Players who join are never spectators.
+export function playerJoined(
+  current: RoomState,
+  action: { player: { id: string; displayName: string; joinOrder: number } },
+  ctx: EngineContext,
+): EngineResult {
+  const { player } = action;
+  if (current.status !== "waiting" || current.players.some((p) => p.id === player.id)) {
+    return { ok: true, state: current, effects: [] };
+  }
+
+  const state = structuredClone(current);
+  state.players.push({
+    ...player,
+    isHost: false,
+    role: "player",
+    score: 0,
+    status: "active",
+    connection: "connected",
+    disconnectedAt: null,
+    shootoutStatus: "none",
+    shootoutPoints: 0,
+  });
+  state.lastActivityAt = ctx.now;
+
+  const effects: Effect[] = [
+    broadcast("room:playerJoined", {
+      playerId: player.id,
+      displayName: player.displayName,
+      stateVersion: nextVersion(state),
+    }),
+  ];
+  // Someone is here again, so an empty lobby is no longer abandoned (G3).
+  if (nobodyConnected(current)) effects.push({ type: "clearTimer", slot: "abandon" });
+  return { ok: true, state, effects };
+}
+
 // ─── Snapshots (G7) ──────────────────────────────────────────────────
 
 // Copies a bank question for this game: options shuffled, then named a–d in their new order, so
