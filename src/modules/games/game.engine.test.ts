@@ -13,6 +13,8 @@ import {
   playerReconnected,
   questionDeadlinePassed,
   revealOver,
+  SHOOTOUT_INTRO_MS,
+  shootoutIntroOver,
   startGame,
   submitAnswer,
 } from "./game.engine.js";
@@ -1533,5 +1535,260 @@ describe("playerJoined", () => {
 
     const joined = join(makeLobby(3)).state;
     expect(join(joined)).toEqual({ ok: true, state: joined, effects: [] });
+  });
+});
+
+describe("shootout: starting it", () => {
+  // A game of `winners.length` questions for `players` players. winners[i] answers question i correctly; null lets it
+  // time out. Returns the state after the last reveal and all effects from that last step on.
+  function playMain(
+    winners: (string | null)[],
+    {
+      players = 3,
+      questionCount = winners.length,
+      hostRole = "player" as "player" | "spectator",
+      bankSize = winners.length + 5,
+      beforeLast = (_state: RoomState) => {},
+    } = {},
+  ) {
+    let { state } = expectOk(
+      startGame(
+        makeLobby(players, { questionCount }, hostRole),
+        { playerId: "p1", questions: makeQuestions(bankSize) },
+        makeContext(),
+      ),
+    );
+    let effects: Effect[] = [];
+    winners.forEach((winner, index) => {
+      if (index === winners.length - 1) beforeLast(state);
+      const live = state.questions[state.currentQuestionIndex]!;
+      const closed = expectOk(
+        winner
+          ? submitAnswer(
+              state,
+              { playerId: winner, questionId: live.id, optionId: live.snapshot.correctOptionId },
+              makeContext({ now: live.startedAt! + 1_000 }),
+            )
+          : questionDeadlinePassed(
+              state,
+              { questionId: live.id },
+              makeContext({ now: live.endsAt! + ANSWER_GRACE_MS }),
+            ),
+      );
+      const next = expectOk(
+        revealOver(closed.state, makeContext({ now: closed.state.nextQuestionAt! })),
+      );
+      state = next.state;
+      effects = next.effects;
+    });
+    return { state, effects };
+  }
+
+  const contendersOf = (state: RoomState) =>
+    state.players.filter((p) => p.shootoutStatus === "contender").map((p) => p.id);
+
+  it("starts a shootout among the players level at the top, with a 3-second intro", () => {
+    // p2 and p3 have 1 point each; p1 has none.
+    const { state, effects } = playMain(["p2", "p3", null]);
+    const startedAt = state.lastActivityAt;
+
+    expect(state).toMatchObject({
+      status: "inProgress",
+      phase: "shootout",
+      stage: "shootoutIntro",
+      nextQuestionAt: startedAt + SHOOTOUT_INTRO_MS,
+    });
+    expect(contendersOf(state)).toEqual(["p2", "p3"]);
+    // Main-game scores don't change.
+    expect(state.players.map((p) => p.score)).toEqual([0, 1, 1]);
+    expect(effects).toEqual([
+      {
+        type: "broadcast",
+        event: "shootout:started",
+        payload: {
+          contenderIds: ["p2", "p3"],
+          tiedScore: 1,
+          winsNeeded: 2,
+          maxQuestions: 5,
+          firstQuestionAt: startedAt + SHOOTOUT_INTRO_MS,
+          stateVersion: state.stateVersion,
+        },
+      },
+      {
+        type: "setTimer",
+        at: startedAt + SHOOTOUT_INTRO_MS,
+        timer: { slot: "progress", kind: "shootoutIntroOver" },
+      },
+    ]);
+  });
+
+  it("puts everyone in the shootout when everyone ends on 0", () => {
+    expect(contendersOf(playMain([null, null, null]).state)).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("handles 3- and 4-way ties", () => {
+    expect(contendersOf(playMain(["p1", "p2", "p3"]).state)).toEqual(["p1", "p2", "p3"]);
+
+    // 5 players, 4 questions: p1–p4 each win one, p5 none.
+    const fourWay = playMain(["p1", "p2", "p3", "p4"], { players: 5, bankSize: 9 });
+    expect(contendersOf(fourWay.state)).toEqual(["p1", "p2", "p3", "p4"]);
+  });
+
+  it("never makes a spectating host or a player who left a contender", () => {
+    const spectated = playMain([null, null, null], { hostRole: "spectator" });
+    expect(contendersOf(spectated.state)).toEqual(["p2", "p3"]);
+
+    const withLeaver = playMain([null, null, null], {
+      beforeLast: (state) => {
+        state.players[2]!.status = "left";
+      },
+    });
+    expect(contendersOf(withLeaver.state)).toEqual(["p1", "p2"]);
+  });
+
+  it("says how many shootout questions there really are when fewer than 5 were reserved", () => {
+    const { effects } = playMain(["p2", "p3", null], { bankSize: 5 });
+    expect(effects[0]).toMatchObject({ event: "shootout:started", payload: { maxQuestions: 2 } });
+  });
+
+  it("goes straight to the shootout intro when the host ends a tied game", () => {
+    const { state: started } = expectOk(
+      startGame(makeLobby(3), { playerId: "p1", questions: makeQuestions(12) }, makeContext()),
+    );
+    const result = expectOk(
+      endGame(started, { playerId: "p1" }, makeContext({ now: START + 1_000 })),
+    );
+
+    expect(result.state).toMatchObject({ phase: "shootout", stage: "shootoutIntro" });
+    expect(result.effects.map((e) => ("event" in e ? e.event : e.type))).toEqual([
+      "clearTimer",
+      "shootout:started",
+      "setTimer",
+    ]);
+  });
+
+  describe("after the intro", () => {
+    const afterIntro = () => {
+      const { state } = playMain(["p2", "p3", null]);
+      return expectOk(shootoutIntroOver(state, makeContext({ now: state.nextQuestionAt! })));
+    };
+
+    it("shows the first shootout question to everyone, with only the contenders able to answer", () => {
+      const { state, effects } = afterIntro();
+      const first = state.questions[3]!;
+
+      expect(state).toMatchObject({
+        stage: "question",
+        currentQuestionIndex: 3,
+        nextQuestionAt: null,
+      });
+      expect(first).toMatchObject({ phase: "shootout", shootoutQuestion: 1, status: "active" });
+      expect(effects[0]).toMatchObject({
+        event: "question:new",
+        payload: {
+          phase: "shootout",
+          shootoutQuestion: 1,
+          number: 1,
+          total: 5,
+          eligiblePlayerIds: ["p2", "p3"],
+        },
+      });
+    });
+
+    it("never shows it early: an early intro timer is set again", () => {
+      const { state } = playMain(["p2", "p3", null]);
+      const early = expectOk(
+        shootoutIntroOver(state, makeContext({ now: state.nextQuestionAt! - 1 })),
+      );
+
+      expect(early.state).toBe(state);
+      expect(early.effects).toEqual([
+        {
+          type: "setTimer",
+          at: state.nextQuestionAt,
+          timer: { slot: "progress", kind: "shootoutIntroOver" },
+        },
+      ]);
+    });
+
+    it("ignores an intro timer when there is no intro", () => {
+      const lobby = makeLobby();
+      expect(expectOk(shootoutIntroOver(lobby, makeContext()))).toEqual({
+        ok: true,
+        state: lobby,
+        effects: [],
+      });
+    });
+
+    it("turns away a non-contender with notInShootout and a spectator with notPlaying", () => {
+      const { state } = afterIntro();
+      const live = state.questions[3]!;
+      const answerAs = (playerId: string) =>
+        submitAnswer(
+          state,
+          { playerId, questionId: live.id, optionId: live.snapshot.correctOptionId },
+          makeContext({ now: live.startedAt! + 1_000 }),
+        );
+
+      expect(answerAs("p1")).toEqual({ ok: false, code: "notInShootout" });
+
+      const spectated = playMain([null, null, null], { hostRole: "spectator" }).state;
+      const shown = expectOk(
+        shootoutIntroOver(spectated, makeContext({ now: spectated.nextQuestionAt! })),
+      );
+      const q = shown.state.questions[3]!;
+      expect(
+        submitAnswer(
+          shown.state,
+          { playerId: "p1", questionId: q.id, optionId: q.snapshot.correctOptionId },
+          makeContext({ now: q.startedAt! + 1_000 }),
+        ),
+      ).toEqual({ ok: false, code: "notPlaying" });
+    });
+
+    it("gives a correct contender a shootout point, told only to them, and leaves scores alone", () => {
+      const { state } = afterIntro();
+      const live = state.questions[3]!;
+      const result = expectOk(
+        submitAnswer(
+          state,
+          { playerId: "p3", questionId: live.id, optionId: live.snapshot.correctOptionId },
+          makeContext({ now: live.startedAt! + 1_000 }),
+        ),
+      );
+
+      expect(result.state.players[2]).toMatchObject({ score: 1, shootoutPoints: 1 });
+      expect(result.effects[1]).toEqual({
+        type: "send",
+        playerId: "p3",
+        event: "score:update",
+        payload: { score: 1, shootoutPoints: 1 },
+      });
+      // The room hears only that the question closed: no names, no points.
+      const broadcasts = JSON.stringify(result.effects.filter((e) => e.type === "broadcast"));
+      expect(broadcasts).not.toContain("p3");
+      expect(broadcasts).not.toContain("Points");
+    });
+
+    it("closes as all locked out once every contender is wrong, ignoring the watchers", () => {
+      let { state } = afterIntro();
+      const live = state.questions[3]!;
+      const wrong = live.snapshot.options.find((o) => o.id !== live.snapshot.correctOptionId)!.id;
+      state = expectOk(
+        submitAnswer(
+          state,
+          { playerId: "p2", questionId: live.id, optionId: wrong },
+          makeContext({ now: live.startedAt! + 1_000 }),
+        ),
+      ).state;
+      const result = expectOk(
+        submitAnswer(
+          state,
+          { playerId: "p3", questionId: live.id, optionId: wrong },
+          makeContext({ now: live.startedAt! + 2_000 }),
+        ),
+      );
+      expect(result.state.questions[3]!.endReason).toBe("allLockedOut");
+    });
   });
 });

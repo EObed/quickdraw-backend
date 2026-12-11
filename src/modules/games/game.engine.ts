@@ -10,6 +10,7 @@ import type {
   GameSettings,
   OptionId,
   PlayerRole,
+  PlayerState,
   QuestionEndReason,
   QuestionSnapshot,
   RoomEndReason,
@@ -24,6 +25,10 @@ import type {
 export const ANSWER_GRACE_MS = 300;
 // A shootout uses at most this many questions (§24.2).
 export const SHOOTOUT_MAX_QUESTIONS = 5;
+// The first contender to this many shootout points wins (§24.2).
+export const SHOOTOUT_WINS_NEEDED = 2;
+// How long the "It's a tie!" intro shows before the first shootout question (§24.2).
+export const SHOOTOUT_INTRO_MS = 3_000;
 // Players needed to start, unless solo starts are allowed in development (G2).
 export const MIN_PLAYERS = 2;
 
@@ -200,7 +205,8 @@ function activateQuestion(state: RoomState, index: number, ctx: EngineContext): 
       questionId: question.id,
       phase: question.phase,
       number: phaseQuestions.indexOf(question) + 1,
-      total: question.phase === "main" ? phaseQuestions.length : SHOOTOUT_MAX_QUESTIONS,
+      // In a shootout: the reserved questions actually available (2–5).
+      total: phaseQuestions.length,
       shootoutQuestion: question.shootoutQuestion,
       text: question.snapshot.text,
       // Only id and text: never correctOptionId (G7).
@@ -338,6 +344,10 @@ export function submitAnswer(
   if (!player || player.role !== "player" || player.status !== "active") {
     return { ok: false, code: "notPlaying" };
   }
+  // In a shootout only the contenders answer; everyone else watches (§24.2).
+  if (live.phase === "shootout" && player.shootoutStatus !== "contender") {
+    return { ok: false, code: "notInShootout" };
+  }
   if (live.attempts[player.id]) return { ok: false, code: "alreadyAnswered" };
 
   const state = structuredClone(current);
@@ -429,6 +439,61 @@ export function revealOver(current: RoomState, ctx: EngineContext): EngineResult
   return { ok: true, state, effects };
 }
 
+// ─── Shootout (§24.2) ────────────────────────────────────────────────
+
+// Starts the tie-break among the players level at the top. Everyone sees who is tied and the rules
+// during a short intro, then the first reserved question goes live. Main-game scores don't change.
+// Changes `state` in place; callers pass their own copy.
+function startShootout(state: RoomState, contenders: PlayerState[], ctx: EngineContext): Effect[] {
+  const contenderIds = contenders.map((player) => player.id);
+  for (const player of state.players) {
+    if (contenderIds.includes(player.id)) player.shootoutStatus = "contender";
+  }
+
+  const firstQuestionAt = ctx.now + SHOOTOUT_INTRO_MS;
+  state.phase = "shootout";
+  state.stage = "shootoutIntro";
+  // Reused for the intro, so a restart can wait out the rest of it (G10).
+  state.nextQuestionAt = firstQuestionAt;
+  state.lastActivityAt = ctx.now;
+
+  return [
+    broadcast("shootout:started", {
+      contenderIds,
+      tiedScore: contenders[0]!.score,
+      winsNeeded: SHOOTOUT_WINS_NEEDED,
+      maxQuestions: state.questions.filter((q) => q.phase === "shootout").length,
+      firstQuestionAt,
+      stateVersion: nextVersion(state),
+    }),
+    {
+      type: "setTimer",
+      at: firstQuestionAt,
+      timer: { slot: "progress", kind: "shootoutIntroOver" },
+    },
+  ];
+}
+
+// The intro timer fired: show the first shootout question. Like the reveal, never early.
+export function shootoutIntroOver(current: RoomState, ctx: EngineContext): EngineResult {
+  if (current.stage !== "shootoutIntro" || current.nextQuestionAt === null) {
+    return { ok: true, state: current, effects: [] };
+  }
+  if (ctx.now < current.nextQuestionAt) {
+    const timer = { slot: "progress", kind: "shootoutIntroOver" } as const;
+    return {
+      ok: true,
+      state: current,
+      effects: [{ type: "setTimer", at: current.nextQuestionAt, timer }],
+    };
+  }
+
+  const state = structuredClone(current);
+  // The first reserved question. Not simply the next one: the host may have ended the main game early.
+  const first = state.questions.findIndex((q) => q.phase === "shootout");
+  return { ok: true, state, effects: activateQuestion(state, first, ctx) };
+}
+
 // ─── Finish (§7 step 10, §24.2) ──────────────────────────────────────
 
 // Ranks the main game. A single top scorer wins. Two or more level at the top (even on 0 points,
@@ -439,8 +504,7 @@ function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineC
   const topScore = Math.max(...active.map((player) => player.score));
   const leaders = active.filter((player) => player.score === topScore);
 
-  // TODO (Phase 3.5): start the shootout among the leaders.
-  if (leaders.length > 1) return [];
+  if (leaders.length > 1) return startShootout(state, leaders, ctx);
 
   state.status = "finished";
   state.stage = "results";

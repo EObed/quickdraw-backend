@@ -16,6 +16,7 @@ import {
   playerReconnected,
   questionDeadlinePassed,
   revealOver,
+  shootoutIntroOver,
   startGame,
   submitAnswer,
 } from "./game.engine.js";
@@ -150,8 +151,7 @@ export class GameManager {
       case "abandon":
         return abandonDue(state, ctx);
       case "shootoutIntroOver":
-        // TODO (Phase 3.5): show the first shootout question.
-        return { ok: true, state, effects: [] };
+        return shootoutIntroOver(state, ctx);
     }
   }
 
