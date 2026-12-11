@@ -3,6 +3,7 @@ import {
   ANSWER_GRACE_MS,
   buildSnapshot,
   questionDeadlinePassed,
+  revealOver,
   startGame,
   submitAnswer,
 } from "./game.engine.js";
@@ -565,5 +566,134 @@ describe("closing a question", () => {
       deadline(state);
       expect(state).toEqual(before);
     });
+  });
+});
+
+describe("revealOver", () => {
+  const ANSWERED_AT = START + 5_000;
+  const REVEAL_ENDS = ANSWERED_AT + 4_000;
+
+  // A game whose first question p2 has just answered correctly, so the reveal runs until REVEAL_ENDS.
+  function inReveal() {
+    const { state: started } = expectOk(
+      startGame(makeLobby(3), { playerId: "p1", questions: makeQuestions(12) }, makeContext()),
+    );
+    const first = started.questions[0]!;
+    const { state } = expectOk(
+      submitAnswer(
+        started,
+        { playerId: "p2", questionId: first.id, optionId: first.snapshot.correctOptionId },
+        makeContext({ now: ANSWERED_AT }),
+      ),
+    );
+    return state;
+  }
+
+  const reveal = (state: RoomState, now = REVEAL_ENDS) =>
+    expectOk(revealOver(state, makeContext({ now })));
+
+  it("shows the next question when the reveal ends", () => {
+    const result = reveal(inReveal());
+
+    expect(result.state).toMatchObject({
+      stage: "question",
+      currentQuestionIndex: 1,
+      nextQuestionAt: null,
+      lastActivityAt: REVEAL_ENDS,
+    });
+    expect(result.state.questions[1]).toMatchObject({
+      status: "active",
+      startedAt: REVEAL_ENDS,
+      endsAt: REVEAL_ENDS + 20_000,
+    });
+    expect(result.effects).toEqual([
+      {
+        type: "broadcast",
+        event: "question:new",
+        payload: expect.objectContaining({
+          questionId: result.state.questions[1]!.id,
+          number: 2,
+          total: 10,
+          stateVersion: 4,
+        }),
+      },
+      {
+        type: "setTimer",
+        at: REVEAL_ENDS + 20_000 + ANSWER_GRACE_MS,
+        timer: {
+          slot: "progress",
+          kind: "questionDeadline",
+          questionId: result.state.questions[1]!.id,
+        },
+      },
+    ]);
+  });
+
+  it("never sends the next question before nextQuestionAt: an early timer is set again", () => {
+    const state = inReveal();
+    const result = reveal(state, REVEAL_ENDS - 1);
+
+    expect(result.state).toBe(state);
+    expect(result.effects).toEqual([
+      { type: "setTimer", at: REVEAL_ENDS, timer: { slot: "progress", kind: "revealOver" } },
+    ]);
+  });
+
+  it("ignores a reveal timer when there is no reveal", () => {
+    const { state } = expectOk(
+      startGame(makeLobby(3), { playerId: "p1", questions: makeQuestions(12) }, makeContext()),
+    );
+    const result = reveal(state);
+    expect(result.state).toBe(state);
+    expect(result.effects).toEqual([]);
+  });
+
+  it("gives everyone a fresh attempt on the next question", () => {
+    const next = reveal(inReveal()).state;
+    const question = next.questions[1]!;
+
+    // p2 already answered question 1, but question 2 is a new chance.
+    const result = submitAnswer(
+      next,
+      { playerId: "p2", questionId: question.id, optionId: question.snapshot.correctOptionId },
+      makeContext({ now: REVEAL_ENDS + 1_000 }),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("plays every main question in order, then never starts a reserved shootout question", () => {
+    let { state } = expectOk(
+      startGame(makeLobby(3), { playerId: "p1", questions: makeQuestions(15) }, makeContext()),
+    );
+    const numbers: number[] = [1];
+
+    for (let n = 1; n <= 10; n++) {
+      const live = state.questions[state.currentQuestionIndex]!;
+      state = expectOk(
+        questionDeadlinePassed(
+          state,
+          { questionId: live.id },
+          makeContext({ now: live.endsAt! + ANSWER_GRACE_MS }),
+        ),
+      ).state;
+      const result = reveal(state, state.nextQuestionAt!);
+      for (const effect of result.effects) {
+        if ("event" in effect && effect.event === "question:new")
+          numbers.push(effect.payload.number);
+      }
+      state = result.state;
+    }
+
+    expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(
+      state.questions.filter((q) => q.phase === "shootout").every((q) => q.status === "pending"),
+    ).toBe(true);
+  });
+
+  it("never changes the state it was given", () => {
+    const state = inReveal();
+    const before = structuredClone(state);
+    reveal(state);
+    expect(state).toEqual(before);
   });
 });

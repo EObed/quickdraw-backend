@@ -151,6 +151,7 @@ function activateQuestion(state: RoomState, index: number, ctx: EngineContext): 
   state.currentQuestionIndex = index;
   state.stage = "question";
   state.nextQuestionAt = null;
+  state.lastActivityAt = ctx.now;
 
   const phaseQuestions = state.questions.filter((q) => q.phase === question.phase);
   const eligible = eligiblePlayers(state, question);
@@ -357,4 +358,32 @@ export function questionDeadlinePassed(
 
   const state = structuredClone(current);
   return { ok: true, state, effects: closeQuestion(state, "timeout", ctx) };
+}
+
+// ─── Reveal (§24.1) ──────────────────────────────────────────────────
+
+// The reveal timer fired: show the next main-game question.
+// TODO (next step): after the last main question, finish the game instead.
+export function revealOver(current: RoomState, ctx: EngineContext): EngineResult {
+  // An old timer, e.g. after the host ended the game, changes nothing (G9).
+  if (current.stage !== "reveal" || current.nextQuestionAt === null) {
+    return { ok: true, state: current, effects: [] };
+  }
+  // Never send the next question early: a timer that fires too soon is set again for the right time.
+  if (ctx.now < current.nextQuestionAt) {
+    const timer = { slot: "progress", kind: "revealOver" } as const;
+    return {
+      ok: true,
+      state: current,
+      effects: [{ type: "setTimer", at: current.nextQuestionAt, timer }],
+    };
+  }
+
+  const nextIndex = current.currentQuestionIndex + 1;
+  if (current.phase !== "main" || current.questions[nextIndex]?.phase !== "main") {
+    return { ok: true, state: current, effects: [] };
+  }
+
+  const state = structuredClone(current);
+  return { ok: true, state, effects: activateQuestion(state, nextIndex, ctx) };
 }
