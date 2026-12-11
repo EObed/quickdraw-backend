@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_GRACE_MS, buildSnapshot, startGame } from "./game.engine.js";
+import { ANSWER_GRACE_MS, buildSnapshot, startGame, submitAnswer } from "./game.engine.js";
 import {
   makeContext,
   makeLobby,
@@ -7,7 +7,7 @@ import {
   seededRandom,
   START,
 } from "./engine-test-helpers.js";
-import type { EngineResult, RoomState } from "./game.types.js";
+import type { EngineResult, OptionId, RoomState } from "./game.types.js";
 
 // Unwraps a successful result, failing the test with the error code otherwise.
 function expectOk(result: EngineResult) {
@@ -204,5 +204,134 @@ describe("startGame", () => {
       at: START + 20_000 + ANSWER_GRACE_MS,
       timer: { slot: "progress", kind: "questionDeadline", questionId: state.questions[0]!.id },
     });
+  });
+});
+
+describe("submitAnswer", () => {
+  // A started game with p1 (host), p2 and p3, on the first question.
+  function startedGame(hostRole: "player" | "spectator" = "player") {
+    const { state } = expectOk(
+      startGame(
+        makeLobby(3, {}, hostRole),
+        { playerId: "p1", questions: makeQuestions(12) },
+        makeContext(),
+      ),
+    );
+    const question = state.questions[0]!;
+    const wrongOptionId = question.snapshot.options.find(
+      (option) => option.id !== question.snapshot.correctOptionId,
+    )!.id;
+    return { state, question, correctOptionId: question.snapshot.correctOptionId, wrongOptionId };
+  }
+
+  const answer = (
+    state: RoomState,
+    playerId: string,
+    optionId: OptionId,
+    { now = START + 5_000, questionId = state.questions[state.currentQuestionIndex]!.id } = {},
+  ) => submitAnswer(state, { playerId, questionId, optionId }, makeContext({ now }));
+
+  it("records a wrong answer and privately tells only that player they are locked out", () => {
+    const { state, question, wrongOptionId } = startedGame();
+    const result = expectOk(answer(state, "p2", wrongOptionId));
+
+    expect(result.state.questions[0]!.attempts.p2).toEqual({
+      optionId: wrongOptionId,
+      correct: false,
+      receivedAt: START + 5_000,
+      responseTimeMs: 5_000,
+    });
+    expect(result.effects).toEqual([
+      {
+        type: "send",
+        playerId: "p2",
+        event: "answer:feedback",
+        payload: { questionId: question.id, correct: false, lockedOut: true },
+      },
+    ]);
+  });
+
+  it("records a correct answer and privately tells only that player", () => {
+    const { state, question, correctOptionId } = startedGame();
+    const result = expectOk(answer(state, "p3", correctOptionId));
+
+    expect(result.state.questions[0]!.attempts.p3?.correct).toBe(true);
+    expect(result.effects).toEqual([
+      {
+        type: "send",
+        playerId: "p3",
+        event: "answer:feedback",
+        payload: { questionId: question.id, correct: true, lockedOut: false },
+      },
+    ]);
+  });
+
+  it("allows only one answer per player per question", () => {
+    const { state, wrongOptionId, correctOptionId } = startedGame();
+    const after = expectOk(answer(state, "p2", wrongOptionId)).state;
+
+    expect(answer(after, "p2", correctOptionId)).toEqual({ ok: false, code: "alreadyAnswered" });
+  });
+
+  it("locks out only the player who was wrong", () => {
+    const { state, wrongOptionId, correctOptionId } = startedGame();
+    const after = expectOk(answer(state, "p2", wrongOptionId)).state;
+
+    expect(answer(after, "p3", correctOptionId).ok).toBe(true);
+  });
+
+  it("accepts an answer up to the deadline plus the grace period, and rejects it after", () => {
+    const { state, question, wrongOptionId } = startedGame();
+    const deadline = question.endsAt! + ANSWER_GRACE_MS;
+
+    expect(answer(state, "p2", wrongOptionId, { now: deadline }).ok).toBe(true);
+    expect(answer(state, "p2", wrongOptionId, { now: deadline + 1 })).toEqual({
+      ok: false,
+      code: "questionClosed",
+    });
+  });
+
+  it("rejects an answer for a question that isn't the live one", () => {
+    const { state, wrongOptionId } = startedGame();
+    const nextId = state.questions[1]!.id;
+
+    expect(answer(state, "p2", wrongOptionId, { questionId: nextId })).toEqual({
+      ok: false,
+      code: "questionClosed",
+    });
+    expect(answer(state, "p2", wrongOptionId, { questionId: "unknown" })).toEqual({
+      ok: false,
+      code: "questionClosed",
+    });
+  });
+
+  it("rejects answers before the game starts", () => {
+    expect(
+      submitAnswer(
+        makeLobby(),
+        { playerId: "p2", questionId: "gq-1", optionId: "a" },
+        makeContext(),
+      ),
+    ).toEqual({ ok: false, code: "questionClosed" });
+  });
+
+  it("rejects a spectating host with notPlaying", () => {
+    const { state, correctOptionId } = startedGame("spectator");
+    expect(answer(state, "p1", correctOptionId)).toEqual({ ok: false, code: "notPlaying" });
+  });
+
+  it("rejects a player who left, or an unknown player, with notPlaying", () => {
+    const { state, correctOptionId } = startedGame();
+    state.players[1]!.status = "left";
+
+    expect(answer(state, "p2", correctOptionId)).toEqual({ ok: false, code: "notPlaying" });
+    expect(answer(state, "stranger", correctOptionId)).toEqual({ ok: false, code: "notPlaying" });
+  });
+
+  it("never changes the state it was given", () => {
+    const { state, wrongOptionId } = startedGame();
+    const before = structuredClone(state);
+    answer(state, "p2", wrongOptionId);
+    expect(state).toEqual(before);
   });
 });

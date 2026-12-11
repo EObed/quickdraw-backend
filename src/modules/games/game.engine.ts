@@ -229,3 +229,50 @@ export function startGame(
   ];
   return { ok: true, state, effects };
 }
+
+// ─── Answers (§7 steps 6–7, G9, G20) ─────────────────────────────────
+
+// A player picks an option. One attempt per question: a wrong answer locks them out of it.
+// TODO (next step): a correct answer also closes the question and scores the point.
+export function submitAnswer(
+  current: RoomState,
+  action: { playerId: string; questionId: string; optionId: OptionId },
+  ctx: EngineContext,
+): EngineResult {
+  const live = current.questions[current.currentQuestionIndex];
+  // Only the live question takes answers; an old or unknown question id is treated as closed.
+  if (current.stage !== "question" || live?.id !== action.questionId || live.status !== "active") {
+    return { ok: false, code: "questionClosed" };
+  }
+  // Answers that arrive within the grace period after the deadline still count (G9).
+  if (ctx.now > live.endsAt! + ANSWER_GRACE_MS) return { ok: false, code: "questionClosed" };
+
+  // Spectating hosts and players who left can't answer (unknown ids are treated the same).
+  const player = current.players.find((p) => p.id === action.playerId);
+  if (!player || player.role !== "player" || player.status !== "active") {
+    return { ok: false, code: "notPlaying" };
+  }
+  if (live.attempts[player.id]) return { ok: false, code: "alreadyAnswered" };
+
+  const state = structuredClone(current);
+  const question = state.questions[state.currentQuestionIndex]!;
+  const correct = action.optionId === question.snapshot.correctOptionId;
+  question.attempts[player.id] = {
+    optionId: action.optionId,
+    correct,
+    receivedAt: ctx.now,
+    responseTimeMs: ctx.now - question.startedAt!,
+  };
+  state.lastActivityAt = ctx.now;
+
+  // Private: nobody else learns who answered, or how (§24.1).
+  const effects: Effect[] = [
+    {
+      type: "send",
+      playerId: player.id,
+      event: "answer:feedback",
+      payload: { questionId: question.id, correct, lockedOut: !correct },
+    },
+  ];
+  return { ok: true, state, effects };
+}
