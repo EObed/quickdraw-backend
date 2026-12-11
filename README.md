@@ -13,13 +13,14 @@ pnpm dev               # http://localhost:4000/api/health
 
 ## Scripts
 
-| Script                                       | What it does                                    |
-| -------------------------------------------- | ----------------------------------------------- |
-| `pnpm dev`                                   | Run the server with reload                      |
-| `pnpm build` / `pnpm start`                  | Compile to `dist/` and run it                   |
-| `pnpm lint` / `pnpm typecheck` / `pnpm test` | Checks (Vitest for tests)                       |
-| `pnpm db:migrate`                            | Create/apply a migration (`prisma migrate dev`) |
-| `pnpm db:studio`                             | Browse the database                             |
+| Script                                       | What it does                                                                |
+| -------------------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm dev`                                   | Run the server with reload                                                  |
+| `pnpm build` / `pnpm start`                  | Compile to `dist/` and run it                                               |
+| `pnpm lint` / `pnpm typecheck` / `pnpm test` | Checks (Vitest for tests)                                                   |
+| `pnpm test:coverage`                         | Tests plus a coverage report (which code no test runs); HTML in `coverage/` |
+| `pnpm db:migrate`                            | Create/apply a migration (`prisma migrate dev`)                             |
+| `pnpm db:studio`                             | Browse the database                                                         |
 
 ## Layout (guide §4)
 

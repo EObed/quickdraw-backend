@@ -8,5 +8,12 @@ export default defineConfig({
     globalSetup: "./src/test/global-setup.ts",
     // All test files share one database, so run them one after another.
     fileParallelism: false,
+    // Used by `pnpm test:coverage`: which app code no test runs. Tests and generated code don't count.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      exclude: ["src/generated/**", "src/test/**", "**/*.test.ts", "**/engine-test-helpers.ts"],
+      reporter: ["text", "html"],
+    },
   },
 });

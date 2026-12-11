@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ANSWER_GRACE_MS, HOST_TRANSFER_MS } from "./game.engine.js";
+import { logger } from "../../utils/logger.js";
+import { ABANDON_MS, ANSWER_GRACE_MS, HOST_TRANSFER_MS } from "./game.engine.js";
 import { GameManager } from "./game.manager.js";
 import { makeLobby, makeQuestions, seededRandom, START } from "./engine-test-helpers.js";
 import type { BroadcastEffect, SendEffect } from "./game.types.js";
@@ -165,5 +166,70 @@ describe("GameManager", () => {
 
     await vi.advanceTimersByTimeAsync(QUESTION_MS + ANSWER_GRACE_MS);
     expect(events()).not.toContain("question:closed");
+  });
+
+  it("passes on leaving and the host ending the game", async () => {
+    await manager.dispatch(ROOM, { type: "leave", playerId: "p3" });
+    expect(manager.getRoom(ROOM)?.players.map((p) => p.id)).toEqual(["p1", "p2"]);
+
+    await start();
+    await answerCorrectly("p2");
+    const ended = await manager.dispatch(ROOM, { type: "endGame", playerId: "p1" });
+
+    expect(ended.ok).toBe(true);
+    expect(manager.getRoom(ROOM)).toMatchObject({ status: "finished", endReason: "hostEnded" });
+    expect(events()).toEqual([
+      "room:playerLeft",
+      "game:started",
+      "question:new",
+      "answer:feedback",
+      "score:update",
+      "question:closed",
+      "game:finished",
+    ]);
+    // The reveal timer from the answer was cancelled with the rest.
+    expect(manager.timerCount).toBe(0);
+  });
+
+  it("closes a lobby when the abandon timer fires (G3)", async () => {
+    for (const playerId of ["p1", "p2", "p3"]) {
+      await manager.dispatch(ROOM, { type: "playerDisconnected", playerId });
+    }
+    await vi.advanceTimersByTimeAsync(ABANDON_MS - 1);
+    expect(manager.getRoom(ROOM)?.status).toBe("waiting");
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(manager.getRoom(ROOM)?.status).toBe("closed");
+    expect(manager.timerCount).toBe(0);
+  });
+
+  it("logs a timer action that fails instead of crashing, and the room keeps working", async () => {
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    // A delivery that breaks when the question closes.
+    const broken = new GameManager({
+      deliver: (_roomId, message) => {
+        if (message.event === "question:closed") throw new Error("socket down");
+      },
+      allowSoloStart: false,
+    });
+    broken.addRoom(makeLobby(3, { questionCount: 3 }));
+    await broken.dispatch(ROOM, {
+      type: "startGame",
+      playerId: "p1",
+      questions: makeQuestions(5),
+    });
+
+    await vi.advanceTimersByTimeAsync(QUESTION_MS + ANSWER_GRACE_MS);
+    expect(logged).toHaveBeenCalledWith(
+      expect.objectContaining({ roomId: ROOM, timer: "questionDeadline" }),
+      "timer action failed",
+    );
+
+    // The failure didn't jam the room's queue: the next action still runs.
+    await expect(broken.dispatch(ROOM, { type: "leave", playerId: "p3" })).resolves.toMatchObject({
+      ok: true,
+    });
+    broken.stop();
+    logged.mockRestore();
   });
 });
