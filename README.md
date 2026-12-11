@@ -68,7 +68,8 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 ### Scores (§24.1)
 
 - Scores stay hidden during play. Each player sees only their own score.
-- All scores are revealed in the final results.
+- All scores are revealed in the final results: highest score first, level players in the order they joined.
+- A player who left during the game keeps their points in the final results (marked `left`) but **can't win**, the same rule as a contender leaving a shootout.
 
 ### Game settings (G5)
 
@@ -80,6 +81,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 ### Tie-break shootout (§24.2)
 
 - A single top scorer wins outright. If two or more players tie for the top score, they play a shootout. Main-game scores don't change.
+- This includes a game where **everyone ends on 0**: every player still in the game plays the shootout, so there is always a winner.
 - Only the tied players (contenders) answer. Anyone else gets `notInShootout`.
 - Normal question rules apply. The first contender to answer **2** shootout questions correctly wins straight away.
 - At most 5 shootout questions, never repeated from the main game. If nobody reaches 2, or the host ends the game, the most shootout points wins. A level top **shares** the win (the only shared win).
@@ -118,5 +120,6 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 | Values sent to the frontend | ALL_CAPS enums (`IN_PROGRESS`), hyphenated events (`room:player-joined`) | **camelCase everywhere**: database enum values (`inProgress`, `allLockedOut`) and the part of an event name after the colon (`room:playerJoined`, `session:replaced`). JSON keys were already camelCase.                                                                                         |
 | Rate limiting (G16)         | Count by client IP (`trust proxy`)                                       | The browser never calls this API: the Next.js server does, for every player. It sends the player's IP in `X-QuickDraw-Client-IP` together with `X-QuickDraw-Proxy-Secret`; the API trusts that IP only when the secret matches `FRONTEND_PROXY_SECRET`, otherwise it counts the caller's own IP. |
 | Host role (new)             | The host always plays                                                    | The host chooses `hostRole`: `player` (default) or `spectator` (runs and watches, never answers or scores, takes no seat).                                                                                                                                                                       |
+| Leavers and the win (new)   | Only says a shootout contender who leaves is out                         | The same rule applies to the main game: a player who left keeps their points in the results but can't win.                                                                                                                                                                                       |
 
 The shootout reserve still applies: starting a game needs at least `questionCount + 2` active questions in the chosen category (or across all categories for Mixed Bag).

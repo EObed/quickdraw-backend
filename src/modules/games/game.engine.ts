@@ -12,6 +12,7 @@ import type {
   PlayerRole,
   QuestionEndReason,
   QuestionSnapshot,
+  RoomEndReason,
   RoomEvents,
   RoomState,
   SourceQuestion,
@@ -362,8 +363,7 @@ export function questionDeadlinePassed(
 
 // ─── Reveal (§24.1) ──────────────────────────────────────────────────
 
-// The reveal timer fired: show the next main-game question.
-// TODO (next step): after the last main question, finish the game instead.
+// The reveal timer fired: show the next main-game question, or after the last one, finish the game.
 export function revealOver(current: RoomState, ctx: EngineContext): EngineResult {
   // An old timer, e.g. after the host ended the game, changes nothing (G9).
   if (current.stage !== "reveal" || current.nextQuestionAt === null) {
@@ -379,11 +379,54 @@ export function revealOver(current: RoomState, ctx: EngineContext): EngineResult
     };
   }
 
-  const nextIndex = current.currentQuestionIndex + 1;
-  if (current.phase !== "main" || current.questions[nextIndex]?.phase !== "main") {
-    return { ok: true, state: current, effects: [] };
-  }
+  // TODO (Phase 3.5): moving through the shootout questions.
+  if (current.phase !== "main") return { ok: true, state: current, effects: [] };
 
+  const nextIndex = current.currentQuestionIndex + 1;
   const state = structuredClone(current);
-  return { ok: true, state, effects: activateQuestion(state, nextIndex, ctx) };
+  const effects =
+    state.questions[nextIndex]?.phase === "main"
+      ? activateQuestion(state, nextIndex, ctx)
+      : finishMainGame(state, "completed", ctx);
+  return { ok: true, state, effects };
+}
+
+// ─── Finish (§7 step 10, §24.2) ──────────────────────────────────────
+
+// Ranks the main game. A single top scorer wins. Two or more level at the top (even on 0 points,
+// decided 2026-12-11) play a shootout instead. Players who left are listed with their score but
+// can't win, as in the shootout (§24.2). Changes `state` in place; callers pass their own copy.
+function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineContext): Effect[] {
+  const active = answeringPlayers(state);
+  const topScore = Math.max(...active.map((player) => player.score));
+  const leaders = active.filter((player) => player.score === topScore);
+
+  // TODO (Phase 3.5): start the shootout among the leaders.
+  if (leaders.length > 1) return [];
+
+  state.status = "finished";
+  state.stage = "results";
+  state.endReason = endReason;
+  state.decidedBy = "score";
+  state.nextQuestionAt = null;
+  state.endedAt = ctx.now;
+  state.lastActivityAt = ctx.now;
+
+  // Everyone who played, including leavers; never a spectating host. Highest score first, then join order.
+  const standings = state.players
+    .filter((player) => player.role === "player")
+    .sort((a, b) => b.score - a.score || a.joinOrder - b.joinOrder)
+    .map(({ id, displayName, score, status }) => ({ playerId: id, displayName, score, status }));
+
+  return [
+    // The only message with everyone's scores (§24.1).
+    broadcast("game:finished", {
+      endReason,
+      decidedBy: "score",
+      winnerIds: leaders.map((player) => player.id),
+      standings,
+      shootout: null,
+      stateVersion: nextVersion(state),
+    }),
+  ];
 }

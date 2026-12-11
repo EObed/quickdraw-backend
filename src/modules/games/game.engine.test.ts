@@ -697,3 +697,146 @@ describe("revealOver", () => {
     expect(state).toEqual(before);
   });
 });
+
+describe("finishing the game", () => {
+  // Plays a 3-question game. winners[i] answers question i correctly; null lets it time out.
+  // beforeQuestion(state, i) may change the state just before question i (e.g. someone leaves).
+  // Returns the final state and every effect, in order.
+  function playGame(
+    winners: (string | null)[],
+    {
+      hostRole = "player" as "player" | "spectator",
+      beforeQuestion = (_state: RoomState, _index: number) => {},
+    } = {},
+  ) {
+    const started = expectOk(
+      startGame(
+        makeLobby(3, { questionCount: 3 }, hostRole),
+        { playerId: "p1", questions: makeQuestions(5) },
+        makeContext(),
+      ),
+    );
+    let state = started.state;
+    const effects = [...started.effects];
+
+    winners.forEach((winner, index) => {
+      beforeQuestion(state, index);
+      const live = state.questions[state.currentQuestionIndex]!;
+      const closed = expectOk(
+        winner
+          ? submitAnswer(
+              state,
+              { playerId: winner, questionId: live.id, optionId: live.snapshot.correctOptionId },
+              makeContext({ now: live.startedAt! + 1_000 }),
+            )
+          : questionDeadlinePassed(
+              state,
+              { questionId: live.id },
+              makeContext({ now: live.endsAt! + ANSWER_GRACE_MS }),
+            ),
+      );
+      const next = expectOk(
+        revealOver(closed.state, makeContext({ now: closed.state.nextQuestionAt! })),
+      );
+      state = next.state;
+      effects.push(...closed.effects, ...next.effects);
+    });
+    return { state, effects };
+  }
+
+  // The game:finished payload, if there was one.
+  function finished(effects: Effect[]) {
+    for (const effect of effects) {
+      if (effect.type === "broadcast" && effect.event === "game:finished") return effect.payload;
+    }
+    return undefined;
+  }
+
+  it("runs a whole game and gives the win to the single top scorer", () => {
+    const { state, effects } = playGame(["p2", "p2", "p3"]);
+
+    expect(state).toMatchObject({
+      status: "finished",
+      stage: "results",
+      endReason: "completed",
+      decidedBy: "score",
+      nextQuestionAt: null,
+    });
+    expect(finished(effects)).toEqual({
+      endReason: "completed",
+      decidedBy: "score",
+      winnerIds: ["p2"],
+      standings: [
+        { playerId: "p2", displayName: "Player 2", score: 2, status: "active" },
+        { playerId: "p3", displayName: "Player 3", score: 1, status: "active" },
+        { playerId: "p1", displayName: "Player 1", score: 0, status: "active" },
+      ],
+      shootout: null,
+      stateVersion: state.stateVersion,
+    });
+    // The results are the last thing sent: no more questions or timers.
+    expect(effects.at(-1)).toMatchObject({ event: "game:finished" });
+  });
+
+  it("lists level players in join order", () => {
+    const { effects } = playGame(["p3", "p3", null]);
+    expect(finished(effects)?.standings.map((s) => s.playerId)).toEqual(["p3", "p1", "p2"]);
+  });
+
+  it("never ranks a spectating host", () => {
+    const { effects } = playGame(["p2", "p2", "p3"], { hostRole: "spectator" });
+    expect(finished(effects)?.standings.map((s) => s.playerId)).toEqual(["p2", "p3"]);
+  });
+
+  it("keeps a leaver's points in the standings, but they can't win", () => {
+    // p2 wins two questions, then leaves before the last one, which p3 wins.
+    const { effects } = playGame(["p2", "p2", "p3"], {
+      beforeQuestion: (state, index) => {
+        if (index === 2) state.players[1]!.status = "left";
+      },
+    });
+
+    expect(finished(effects)).toMatchObject({
+      winnerIds: ["p3"],
+      standings: [
+        { playerId: "p2", score: 2, status: "left" },
+        { playerId: "p3", score: 1, status: "active" },
+        { playerId: "p1", score: 0, status: "active" },
+      ],
+    });
+  });
+
+  it("doesn't finish when players are level at the top: the shootout decides (Phase 3.5)", () => {
+    const tied = playGame(["p2", "p3", null]);
+    expect(tied.state.status).toBe("inProgress");
+    expect(finished(tied.effects)).toBeUndefined();
+
+    // Everyone on 0 is a tie too (decided 2026-12-11).
+    const scoreless = playGame([null, null, null]);
+    expect(scoreless.state.status).toBe("inProgress");
+    expect(finished(scoreless.effects)).toBeUndefined();
+  });
+
+  it("sends no scores and never names a winner to the room before game:finished (§24.1)", () => {
+    const { effects } = playGame(["p2", "p3", "p2"]);
+    const beforeResults = effects.slice(0, -1);
+
+    for (const effect of beforeResults) {
+      if (effect.type === "broadcast") {
+        const text = JSON.stringify(effect.payload);
+        expect(text).not.toContain("score");
+        // Only question:new lists player ids (who may answer), never who won.
+        if (effect.event !== "question:new") expect(text).not.toMatch(/"p\d"/);
+      }
+    }
+    // Each private score goes to that question's winner only.
+    const scoreUpdates = beforeResults.filter(
+      (effect) => effect.type === "send" && effect.event === "score:update",
+    );
+    expect(scoreUpdates.map((effect) => effect.type === "send" && effect.playerId)).toEqual([
+      "p2",
+      "p3",
+      "p2",
+    ]);
+  });
+});
