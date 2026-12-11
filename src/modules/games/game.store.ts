@@ -6,4 +6,7 @@ import type { RoomState } from "./game.types.js";
 export interface GameStore {
   // The room's full live state, rebuilt from storage, or null if there is no such room.
   load(roomId: string): Promise<RoomState | null>;
+  // Writes what changed between two states of one room, all or nothing. Throws an AppError with
+  // code questionClosed or alreadyAnswered when the stored room no longer allows the change (G8).
+  save(before: RoomState, after: RoomState): Promise<void>;
 }

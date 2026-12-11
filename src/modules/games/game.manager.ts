@@ -1,10 +1,11 @@
 // The GameManager runs the engine for real (guide §4, G8, G9). It keeps each room's live state in
 // memory, runs every action for a room through that room's queue so two never overlap, turns the
 // engine's timer effects into real timers, and hands messages to `deliver`, which Phase 5 connects to
-// Socket.IO. It doesn't decide any rules itself: those all live in game.engine.ts.
-// TODO (Phase 4): save each new state to the database before delivering its messages.
+// Socket.IO. Every change is saved to the store before anyone is told about it (write-through, G8).
+// It doesn't decide any rules itself: those all live in game.engine.ts.
 
 import { randomUUID } from "node:crypto";
+import { AppError } from "../../utils/app-error.js";
 import { logger } from "../../utils/logger.js";
 import {
   abandonDue,
@@ -30,9 +31,12 @@ import type {
   Timer,
   TimerSlot,
 } from "./game.types.js";
+import type { GameStore } from "./game.store.js";
 import { RoomQueue } from "./room-queue.js";
 
 export type GameManagerOptions = {
+  // Where rooms are loaded from and every change is saved (PrismaGameStore in the app).
+  store: GameStore;
   // Sends a message to the room or to one player. Phase 5 passes Socket.IO in here.
   deliver: (roomId: string, message: BroadcastEffect | SendEffect) => void;
   // Allows solo starts, for testing in development (G2).
@@ -48,6 +52,7 @@ export class GameManager {
   // At most one timer per room and slot (G9).
   private readonly timers = new Map<string, Map<TimerSlot, NodeJS.Timeout>>();
   private readonly queue = new RoomQueue();
+  private readonly store: GameStore;
   private readonly deliver: GameManagerOptions["deliver"];
   private readonly allowSoloStart: boolean;
   private readonly now: () => number;
@@ -55,6 +60,7 @@ export class GameManager {
   private readonly newId: () => string;
 
   constructor(options: GameManagerOptions) {
+    this.store = options.store;
     this.deliver = options.deliver;
     this.allowSoloStart = options.allowSoloStart;
     this.now = options.now ?? Date.now;
@@ -72,16 +78,32 @@ export class GameManager {
     return this.rooms.get(roomId);
   }
 
-  // Runs one action for a room, after any actions already queued for it. If the engine accepts it,
-  // the new state is kept and its effects are carried out; if not, nothing changes and the caller
-  // gets the error (Phase 5 sends it back as the acknowledgement, G18).
+  // Runs one action for a room, after any actions already queued for it. A room this manager doesn't
+  // have yet (e.g. just created over REST) is loaded from the store first. If the engine accepts the
+  // action, the change is saved, then the new state is kept and its effects are carried out. If the
+  // engine or the save says no, nothing changes and the caller gets the error (Phase 5 sends it back
+  // as the acknowledgement, G18).
   dispatch(roomId: string, action: EngineAction): Promise<EngineResult> {
-    return this.queue.run(roomId, () => {
-      const state = this.rooms.get(roomId);
-      if (!state) return { ok: false, code: "roomNotFound" } as const;
+    return this.queue.run(roomId, async (): Promise<EngineResult> => {
+      const state = this.rooms.get(roomId) ?? (await this.store.load(roomId));
+      if (!state) return { ok: false, code: "roomNotFound" };
+      this.rooms.set(roomId, state);
 
       const result = this.apply(state, action, this.context());
       if (!result.ok) return result;
+
+      // Engine functions that change nothing return the same state object: nothing to save.
+      if (result.state !== state) {
+        try {
+          await this.store.save(state, result.state);
+        } catch (error) {
+          // The stored room is ahead of this copy, so drop it and load it fresh next time.
+          this.rooms.delete(roomId);
+          if (error instanceof AppError) return { ok: false, code: error.code };
+          logger.error({ err: error, roomId, action: action.type }, "saving a game change failed");
+          return { ok: false, code: "internalError" };
+        }
+      }
 
       this.rooms.set(roomId, result.state);
       for (const effect of result.effects) {

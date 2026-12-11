@@ -2,11 +2,13 @@
 // engine's RoomState and back, so the engine and the GameManager never touch the database.
 
 import { prisma } from "../../db/prisma.js";
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
+import { AppError } from "../../utils/app-error.js";
 import type { GameStore } from "../games/game.store.js";
 import type {
   GameQuestionState,
   OptionId,
+  PlayerState,
   QuestionSnapshot,
   RoomState,
   Stage,
@@ -28,9 +30,162 @@ export class PrismaGameStore implements GameStore {
     });
     return row ? toRoomState(row) : null;
   }
+
+  // Write-through (G8): compares the room before and after one action and writes only what changed,
+  // in one transaction. Two database rules back up the engine: a question leaves "active" only if it
+  // is still active (so there can never be two winners), and a player has one answer per question.
+  async save(before: RoomState, after: RoomState): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      // New answers. The unique (question, player) rule turns a second one away (G9).
+      const answers = after.questions.flatMap((q) => {
+        const earlier = before.questions.find((b) => b.id === q.id)?.attempts ?? {};
+        return Object.entries(q.attempts)
+          .filter(([playerId]) => !earlier[playerId])
+          .map(([playerId, attempt]) => ({
+            gameQuestionId: q.id,
+            playerId,
+            selectedOptionId: attempt.optionId,
+            status: attempt.correct ? ("correct" as const) : ("wrong" as const),
+            receivedAt: new Date(attempt.receivedAt),
+            responseTimeMs: attempt.responseTimeMs,
+          }));
+      });
+      if (answers.length > 0) {
+        try {
+          await tx.answerSubmission.createMany({ data: answers });
+        } catch (error) {
+          if (isUniqueViolation(error)) throw new AppError("alreadyAnswered");
+          throw error;
+        }
+      }
+
+      // Questions: all of them are created when the game starts; after that only their progress changes.
+      for (const q of after.questions) {
+        const old = before.questions.find((b) => b.id === q.id);
+        if (!old) {
+          await tx.gameQuestion.create({
+            data: { ...questionProgress(q), ...questionSetup(q, after.id) },
+          });
+        } else if (old.status === "active" && q.status !== "active") {
+          // The claim (G8): close it only if nobody else closed it first.
+          const claim = await tx.gameQuestion.updateMany({
+            where: { id: q.id, status: "active" },
+            data: questionProgress(q),
+          });
+          if (claim.count !== 1) throw new AppError("questionClosed");
+        } else if (questionChanged(old, q)) {
+          await tx.gameQuestion.update({ where: { id: q.id }, data: questionProgress(q) });
+        }
+      }
+
+      // Players. Joining is saved by the REST join route, so only changes and lobby leavers are written.
+      for (const old of before.players) {
+        const now = after.players.find((p) => p.id === old.id);
+        if (!now) {
+          await tx.gamePlayer.delete({ where: { id: old.id } });
+        } else if (playerChanged(old, now)) {
+          await tx.gamePlayer.update({
+            where: { id: now.id },
+            data: playerProgress(old, now, after.lastActivityAt),
+          });
+        }
+      }
+
+      // The room row changes with every action (lastActivityAt and stateVersion at least).
+      await tx.gameRoom.update({
+        where: { id: after.id },
+        data: {
+          status: after.status,
+          phase: after.phase,
+          endReason: after.endReason,
+          decidedBy: after.decidedBy,
+          hostPlayerId: after.hostPlayerId,
+          currentQuestionIndex: after.currentQuestionIndex,
+          nextQuestionAt: toDate(after.nextQuestionAt),
+          stateVersion: after.stateVersion,
+          lastActivityAt: new Date(after.lastActivityAt),
+          startedAt: toDate(after.startedAt),
+          endedAt: toDate(after.endedAt),
+        },
+      });
+    });
+  }
 }
 
 const toTime = (date: Date | null): number | null => date?.getTime() ?? null;
+const toDate = (time: number | null): Date | null => (time === null ? null : new Date(time));
+
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+// The columns of a game question that never change after the game starts.
+function questionSetup(q: GameQuestionState, roomId: string) {
+  return {
+    id: q.id,
+    roomId,
+    questionId: q.sourceQuestionId,
+    position: q.position,
+    phase: q.phase,
+    shootoutQuestion: q.shootoutQuestion,
+    snapshot: q.snapshot as unknown as Prisma.InputJsonValue,
+  };
+}
+
+// The columns of a game question that change as it is played.
+function questionProgress(q: GameQuestionState) {
+  return {
+    status: q.status,
+    endReason: q.endReason,
+    winnerPlayerId: q.winnerPlayerId,
+    startedAt: toDate(q.startedAt),
+    endsAt: toDate(q.endsAt),
+    endedAt: toDate(q.endedAt),
+  };
+}
+
+function questionChanged(a: GameQuestionState, b: GameQuestionState): boolean {
+  return (
+    a.status !== b.status ||
+    a.endReason !== b.endReason ||
+    a.winnerPlayerId !== b.winnerPlayerId ||
+    a.startedAt !== b.startedAt ||
+    a.endsAt !== b.endsAt ||
+    a.endedAt !== b.endedAt
+  );
+}
+
+function playerChanged(a: PlayerState, b: PlayerState): boolean {
+  return (
+    a.isHost !== b.isHost ||
+    a.score !== b.score ||
+    a.status !== b.status ||
+    a.connection !== b.connection ||
+    a.disconnectedAt !== b.disconnectedAt ||
+    a.shootoutStatus !== b.shootoutStatus ||
+    a.shootoutPoints !== b.shootoutPoints
+  );
+}
+
+// A player's changing columns. lastSeenAt records when they dropped (load() reads it back as
+// disconnectedAt), or when they came back.
+function playerProgress(old: PlayerState, now: PlayerState, actionTime: number) {
+  const lastSeenAt =
+    now.disconnectedAt !== null
+      ? new Date(now.disconnectedAt)
+      : old.connection !== now.connection
+        ? new Date(actionTime)
+        : undefined;
+  return {
+    isHost: now.isHost,
+    score: now.score,
+    status: now.status,
+    connectionStatus: now.connection,
+    shootoutStatus: now.shootoutStatus,
+    shootoutPoints: now.shootoutPoints,
+    lastSeenAt,
+  };
+}
 
 // Rebuilds the engine's state from a room's rows. Two things aren't stored and are worked out here:
 // the stage (from the status, phase and questions) and a disconnected player's disconnectedAt (their

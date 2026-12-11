@@ -84,3 +84,18 @@ export function makeQuestions(count: number): SourceQuestion[] {
     ],
   }));
 }
+
+// A GameStore that keeps rooms in a Map instead of a database, and records every save.
+export function memoryStore(rooms: RoomState[] = []) {
+  const saved = new Map(rooms.map((room) => [room.id, room]));
+  const saves: { before: RoomState; after: RoomState }[] = [];
+  return {
+    saves,
+    saved,
+    load: async (roomId: string) => saved.get(roomId) ?? null,
+    save: async (before: RoomState, after: RoomState) => {
+      saves.push({ before, after });
+      saved.set(after.id, after);
+    },
+  };
+}

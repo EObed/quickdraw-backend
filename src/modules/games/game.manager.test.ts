@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logger } from "../../utils/logger.js";
 import { ABANDON_MS, ANSWER_GRACE_MS, HOST_TRANSFER_MS, SHOOTOUT_INTRO_MS } from "./game.engine.js";
 import { GameManager } from "./game.manager.js";
-import { makeLobby, makeQuestions, seededRandom, START } from "./engine-test-helpers.js";
+import { AppError } from "../../utils/app-error.js";
+import {
+  makeLobby,
+  makeQuestions,
+  memoryStore,
+  seededRandom,
+  START,
+} from "./engine-test-helpers.js";
 import type { BroadcastEffect, SendEffect } from "./game.types.js";
 
 const ROOM = "room-1";
@@ -11,14 +18,17 @@ const REVEAL_MS = 4_000;
 
 describe("GameManager", () => {
   let delivered: (BroadcastEffect | SendEffect)[];
+  let store: ReturnType<typeof memoryStore>;
   let manager: GameManager;
 
   beforeEach(() => {
     // Fake timers also fake Date.now, so the manager's clock moves only when the test says so.
     vi.useFakeTimers({ now: START });
     delivered = [];
+    store = memoryStore();
     let id = 0;
     manager = new GameManager({
+      store,
       deliver: (_roomId, message) => delivered.push(message),
       allowSoloStart: false,
       random: seededRandom(),
@@ -174,6 +184,89 @@ describe("GameManager", () => {
     });
   });
 
+  describe("saving (write-through, G8)", () => {
+    it("saves each change before delivering any of its messages", async () => {
+      const savesWhenDelivered: number[] = [];
+      const watched = new GameManager({
+        store,
+        deliver: () => savesWhenDelivered.push(store.saves.length),
+        allowSoloStart: false,
+      });
+      watched.addRoom(makeLobby(3, { questionCount: 3 }));
+      await watched.dispatch(ROOM, {
+        type: "startGame",
+        playerId: "p1",
+        questions: makeQuestions(5),
+      });
+
+      expect(store.saves).toHaveLength(1);
+      expect(store.saves[0]!.before.status).toBe("waiting");
+      expect(store.saves[0]!.after.status).toBe("inProgress");
+      // Both messages (game:started, question:new) went out after the save.
+      expect(savesWhenDelivered).toEqual([1, 1]);
+      watched.stop();
+    });
+
+    it("doesn't save when the engine changes nothing or says no", async () => {
+      await manager.dispatch(ROOM, { type: "leave", playerId: "nobody" });
+      await manager.dispatch(ROOM, {
+        type: "startGame",
+        playerId: "p2",
+        questions: makeQuestions(5),
+      });
+      expect(store.saves).toEqual([]);
+    });
+
+    it("loads a room it doesn't have from the store", async () => {
+      const fresh = new GameManager({
+        store: memoryStore([makeLobby(3, { questionCount: 3 })]),
+        deliver: () => undefined,
+        allowSoloStart: false,
+      });
+      expect(fresh.getRoom(ROOM)).toBeUndefined();
+
+      const result = await fresh.dispatch(ROOM, { type: "leave", playerId: "p3" });
+      expect(result.ok).toBe(true);
+      expect(fresh.getRoom(ROOM)?.players).toHaveLength(2);
+    });
+
+    it("passes on the store's refusal, changes nothing and reloads the room next time", async () => {
+      const lobby = makeLobby(3, { questionCount: 3 });
+      const refusing = memoryStore([lobby]);
+      refusing.save = async () => {
+        throw new AppError("questionClosed");
+      };
+      const sent: unknown[] = [];
+      const guarded = new GameManager({
+        store: refusing,
+        deliver: (_roomId, message) => sent.push(message),
+        allowSoloStart: false,
+      });
+
+      const result = await guarded.dispatch(ROOM, { type: "leave", playerId: "p3" });
+      expect(result).toEqual({ ok: false, code: "questionClosed" });
+      expect(sent).toEqual([]);
+      // The copy in memory was dropped; the next action loads the stored room again.
+      expect(guarded.getRoom(ROOM)).toBeUndefined();
+    });
+
+    it("logs any other save failure and replies internalError", async () => {
+      const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+      store.save = async () => {
+        throw new Error("database down");
+      };
+
+      const result = await manager.dispatch(ROOM, { type: "leave", playerId: "p3" });
+      expect(result).toEqual({ ok: false, code: "internalError" });
+      expect(delivered).toEqual([]);
+      expect(logged).toHaveBeenCalledWith(
+        expect.objectContaining({ roomId: ROOM, action: "leave" }),
+        "saving a game change failed",
+      );
+      logged.mockRestore();
+    });
+  });
+
   it("stop() cancels every timer", async () => {
     await start();
     manager.stop();
@@ -222,6 +315,7 @@ describe("GameManager", () => {
     const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
     // A delivery that breaks when the question closes.
     const broken = new GameManager({
+      store: memoryStore(),
       deliver: (_roomId, message) => {
         if (message.event === "question:closed") throw new Error("socket down");
       },

@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../../db/prisma.js";
 import { createRoomBodySchema, joinRoomBodySchema } from "../../shared/rooms.js";
 import { resetGameData } from "../../test/helpers.js";
+import { GameManager } from "../games/game.manager.js";
 import type { QuestionSnapshot } from "../games/game.types.js";
+import { pickRandomQuestions } from "../questions/questions.service.js";
 import { createRoom, joinRoom } from "../rooms/rooms.service.js";
 import { PrismaGameStore } from "./prisma-game-store.js";
 
@@ -211,5 +213,148 @@ describe("PrismaGameStore.load", () => {
       decidedBy: "score",
       endedAt: T0.getTime() + 60_000,
     });
+  });
+});
+
+describe("PrismaGameStore.save, through the GameManager", () => {
+  // The manager's clock, moved by hand so timers can be fired on cue without waiting.
+  let now = T0.getTime();
+  let manager: GameManager;
+
+  beforeEach(() => {
+    now = T0.getTime();
+    manager = new GameManager({
+      store,
+      deliver: () => undefined,
+      allowSoloStart: false,
+      now: () => now,
+    });
+  });
+  afterEach(() => manager.stop());
+
+  // The room as the database has it must equal the manager's copy in memory.
+  const expectSavedMatchesMemory = async (roomId: string) =>
+    expect(await store.load(roomId)).toEqual(manager.getRoom(roomId));
+
+  // A lobby with Ama (host), Kofi and Esi, then a started game from real bank questions.
+  async function startedGame() {
+    const lobby = await makeLobby();
+    const esi = await joinRoom(lobby.roomCode, joinRoomBodySchema.parse({ displayName: "Esi" }));
+    await manager.dispatch(lobby.roomId, {
+      type: "playerJoined",
+      player: { id: esi.playerId, displayName: "Esi", joinOrder: 3 },
+    });
+    const questions = await pickRandomQuestions({ categoryId: null, limit: 15 });
+    const started = await manager.dispatch(lobby.roomId, {
+      type: "startGame",
+      playerId: lobby.amaId,
+      questions,
+    });
+    expect(started.ok).toBe(true);
+    return { ...lobby, esiId: esi.playerId };
+  }
+
+  const liveQuestion = (roomId: string) => {
+    const state = manager.getRoom(roomId)!;
+    return state.questions[state.currentQuestionIndex]!;
+  };
+  const answer = (roomId: string, playerId: string, correct: boolean) => {
+    const live = liveQuestion(roomId);
+    const optionId = correct
+      ? live.snapshot.correctOptionId
+      : live.snapshot.options.find((o) => o.id !== live.snapshot.correctOptionId)!.id;
+    return manager.dispatch(roomId, {
+      type: "submitAnswer",
+      playerId,
+      questionId: live.id,
+      optionId,
+    });
+  };
+
+  it("keeps the database in step with memory through a whole game", async () => {
+    const { roomId, amaId, kofiId, esiId } = await startedGame();
+    await expectSavedMatchesMemory(roomId);
+
+    // A wrong answer, then the winning one.
+    now += 2_000;
+    await answer(roomId, kofiId, false);
+    await expectSavedMatchesMemory(roomId);
+    now += 1_000;
+    expect((await answer(roomId, esiId, true)).ok).toBe(true);
+    await expectSavedMatchesMemory(roomId);
+
+    // The reveal ends: question 2 goes live.
+    now = manager.getRoom(roomId)!.nextQuestionAt!;
+    await manager.dispatch(roomId, {
+      type: "timerFired",
+      timer: { slot: "progress", kind: "revealOver" },
+    });
+    expect(manager.getRoom(roomId)!.currentQuestionIndex).toBe(1);
+    await expectSavedMatchesMemory(roomId);
+
+    // Kofi drops and comes back; Ama drops and stays away.
+    now += 1_000;
+    await manager.dispatch(roomId, { type: "playerDisconnected", playerId: kofiId });
+    await expectSavedMatchesMemory(roomId);
+    now += 1_000;
+    await manager.dispatch(roomId, { type: "playerReconnected", playerId: kofiId });
+    await expectSavedMatchesMemory(roomId);
+    await manager.dispatch(roomId, { type: "playerDisconnected", playerId: amaId });
+    await expectSavedMatchesMemory(roomId);
+
+    // Ama ends the game: Esi wins with 1.
+    now += 1_000;
+    await manager.dispatch(roomId, { type: "endGame", playerId: amaId });
+    expect(manager.getRoom(roomId)).toMatchObject({ status: "finished", endReason: "hostEnded" });
+    await expectSavedMatchesMemory(roomId);
+
+    const esiRow = await prisma.gamePlayer.findUniqueOrThrow({ where: { id: esiId } });
+    expect(esiRow.score).toBe(1);
+    expect(await prisma.answerSubmission.count({ where: { gameQuestion: { roomId } } })).toBe(2);
+  });
+
+  it("removes a player who leaves the lobby and saves the new host", async () => {
+    const { roomId, amaId, kofiId } = await makeLobby();
+    await manager.dispatch(roomId, { type: "leave", playerId: amaId });
+
+    expect(await prisma.gamePlayer.findUnique({ where: { id: amaId } })).toBeNull();
+    const room = await prisma.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
+    expect(room.hostPlayerId).toBe(kofiId);
+    await expectSavedMatchesMemory(roomId);
+  });
+
+  it("refuses to close a question the database says is already closed (G8)", async () => {
+    const { roomId, esiId } = await startedGame();
+    const live = liveQuestion(roomId);
+    // Something else (say, a second server) closed the question first.
+    await prisma.gameQuestion.update({ where: { id: live.id }, data: { status: "unanswered" } });
+
+    now += 1_000;
+    expect(await answer(roomId, esiId, true)).toEqual({ ok: false, code: "questionClosed" });
+
+    // Nothing from the refused action was written: no point, no answer.
+    expect((await prisma.gamePlayer.findUniqueOrThrow({ where: { id: esiId } })).score).toBe(0);
+    expect(await prisma.answerSubmission.count({ where: { gameQuestionId: live.id } })).toBe(0);
+    // The manager dropped its copy and will load the database's version next time.
+    expect(manager.getRoom(roomId)).toBeUndefined();
+  });
+
+  it("turns a second answer from the same player into alreadyAnswered (G9)", async () => {
+    const { roomId, kofiId } = await startedGame();
+    const live = liveQuestion(roomId);
+    // An answer the manager doesn't know about is already stored.
+    await prisma.answerSubmission.create({
+      data: {
+        gameQuestionId: live.id,
+        playerId: kofiId,
+        selectedOptionId: "a",
+        status: "wrong",
+        responseTimeMs: 500,
+      },
+    });
+
+    now += 1_000;
+    expect(await answer(roomId, kofiId, true)).toEqual({ ok: false, code: "alreadyAnswered" });
+    expect((await prisma.gamePlayer.findUniqueOrThrow({ where: { id: kofiId } })).score).toBe(0);
   });
 });
