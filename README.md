@@ -101,9 +101,9 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 ### Guest tokens (G13, G14)
 
-- No cookies: the frontend (Vercel) and backend (Render) are on different sites, so many browsers would block them.
-- Creating or joining a room returns a random token in the JSON reply. The frontend stores it in `localStorage` under `trivia:session:<CODE>`.
-- The token is sent as `Authorization: Bearer <token>` for REST, and as `auth: { token }` when the socket connects.
+- The backend sets no cookies: the frontend (Vercel) and backend (Render) are on different sites, so many browsers would block them.
+- Creating or joining a room returns a random token in the JSON reply. The token lives in an httpOnly cookie on the frontend's own site (`qd_session_<CODE>`), so browser scripts can't read it, and is only ever sent by the Next.js server, as `Authorization: Bearer <token>` for REST.
+- The browser's socket authenticates with a single-use, 60-second ticket from `POST /api/rooms/:code/socket-ticket`. The handshake does not accept the token. (Frontend change request: *QuickDraw Backend - Socket Ticket.pdf*.)
 - The database stores only `HMAC-SHA256(GUEST_TOKEN_SECRET, token)`, never the raw token. Tokens are never logged.
 
 ### Changes from the guide
