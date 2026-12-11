@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_GRACE_MS, buildSnapshot, startGame, submitAnswer } from "./game.engine.js";
+import {
+  ANSWER_GRACE_MS,
+  buildSnapshot,
+  questionDeadlinePassed,
+  startGame,
+  submitAnswer,
+} from "./game.engine.js";
 import {
   makeContext,
   makeLobby,
@@ -7,7 +13,7 @@ import {
   seededRandom,
   START,
 } from "./engine-test-helpers.js";
-import type { EngineResult, OptionId, RoomState } from "./game.types.js";
+import type { Effect, EngineResult, OptionId, RoomState } from "./game.types.js";
 
 // Unwraps a successful result, failing the test with the error code otherwise.
 function expectOk(result: EngineResult) {
@@ -256,14 +262,12 @@ describe("submitAnswer", () => {
     const result = expectOk(answer(state, "p3", correctOptionId));
 
     expect(result.state.questions[0]!.attempts.p3?.correct).toBe(true);
-    expect(result.effects).toEqual([
-      {
-        type: "send",
-        playerId: "p3",
-        event: "answer:feedback",
-        payload: { questionId: question.id, correct: true, lockedOut: false },
-      },
-    ]);
+    expect(result.effects[0]).toEqual({
+      type: "send",
+      playerId: "p3",
+      event: "answer:feedback",
+      payload: { questionId: question.id, correct: true, lockedOut: false },
+    });
   });
 
   it("allows only one answer per player per question", () => {
@@ -333,5 +337,233 @@ describe("submitAnswer", () => {
     const before = structuredClone(state);
     answer(state, "p2", wrongOptionId);
     expect(state).toEqual(before);
+  });
+});
+
+describe("closing a question", () => {
+  const REVEAL_ENDS = START + 5_000 + 4_000;
+
+  function startedGame(hostRole: "player" | "spectator" = "player") {
+    const { state } = expectOk(
+      startGame(
+        makeLobby(3, {}, hostRole),
+        { playerId: "p1", questions: makeQuestions(12) },
+        makeContext(),
+      ),
+    );
+    const question = state.questions[0]!;
+    const correct = question.snapshot.correctOptionId;
+    const wrong = question.snapshot.options.find((option) => option.id !== correct)!.id;
+    return { state, question, correct, wrong };
+  }
+
+  const answer = (state: RoomState, playerId: string, optionId: OptionId, now = START + 5_000) =>
+    expectOk(
+      submitAnswer(
+        state,
+        { playerId, questionId: state.questions[0]!.id, optionId },
+        makeContext({ now }),
+      ),
+    );
+
+  const events = (effects: Effect[]) =>
+    effects.map((effect) => ("event" in effect ? effect.event : effect.type));
+  const closedCount = (effects: Effect[]) =>
+    effects.filter((effect) => "event" in effect && effect.event === "question:closed").length;
+
+  describe("by a correct answer", () => {
+    it("gives the first correct answer 1 point and closes the question", () => {
+      const { state, correct } = startedGame();
+      const result = answer(state, "p3", correct);
+
+      expect(result.state.questions[0]).toMatchObject({
+        status: "answered",
+        endReason: "correctAnswer",
+        winnerPlayerId: "p3",
+        endedAt: START + 5_000,
+      });
+      expect(result.state.players.map((p) => p.score)).toEqual([0, 0, 1]);
+      expect(result.state).toMatchObject({ stage: "reveal", nextQuestionAt: REVEAL_ENDS });
+    });
+
+    it("tells the winner privately, then everyone that it closed, then waits out the reveal", () => {
+      const { state, question, correct } = startedGame();
+      const { effects } = answer(state, "p3", correct);
+
+      expect(events(effects)).toEqual([
+        "answer:feedback",
+        "score:update",
+        "question:closed",
+        "setTimer",
+      ]);
+      expect(effects[1]).toEqual({
+        type: "send",
+        playerId: "p3",
+        event: "score:update",
+        payload: { score: 1, shootoutPoints: 0 },
+      });
+      expect(effects[2]).toEqual({
+        type: "broadcast",
+        event: "question:closed",
+        payload: {
+          questionId: question.id,
+          endReason: "correctAnswer",
+          correctOptionId: correct,
+          explanation: "Because 1.",
+          nextQuestionAt: REVEAL_ENDS,
+          stateVersion: 3,
+        },
+      });
+      expect(effects[3]).toEqual({
+        type: "setTimer",
+        at: REVEAL_ENDS,
+        timer: { slot: "progress", kind: "revealOver" },
+      });
+    });
+
+    it("never names the winner or sends scores to everyone (§24.1)", () => {
+      const { state, correct } = startedGame();
+      const { effects } = answer(state, "p3", correct);
+
+      const broadcasts = JSON.stringify(effects.filter((effect) => effect.type === "broadcast"));
+      expect(broadcasts).not.toContain("p3");
+      expect(broadcasts).not.toContain("score");
+      // Everything private goes to the winner alone.
+      const sends = effects.filter((effect) => effect.type === "send");
+      expect(sends.every((effect) => effect.playerId === "p3")).toBe(true);
+    });
+
+    it("gives only one winner when a second correct answer arrives just after", () => {
+      const { state, correct } = startedGame();
+      const after = answer(state, "p2", correct).state;
+
+      const second = submitAnswer(
+        after,
+        { playerId: "p3", questionId: after.questions[0]!.id, optionId: correct },
+        makeContext({ now: START + 5_001 }),
+      );
+      expect(second).toEqual({ ok: false, code: "questionClosed" });
+      expect(after.players.map((p) => p.score)).toEqual([0, 1, 0]);
+    });
+  });
+
+  describe("when everyone is locked out (G4)", () => {
+    it("closes at once when the last connected player is wrong, with no points", () => {
+      const { state, wrong } = startedGame();
+      const afterTwo = answer(answer(state, "p1", wrong).state, "p2", wrong).state;
+      expect(afterTwo.stage).toBe("question");
+
+      const result = answer(afterTwo, "p3", wrong);
+      expect(result.state.questions[0]).toMatchObject({
+        status: "unanswered",
+        endReason: "allLockedOut",
+        winnerPlayerId: null,
+      });
+      expect(result.state.players.every((p) => p.score === 0)).toBe(true);
+      expect(events(result.effects)).toEqual(["answer:feedback", "question:closed", "setTimer"]);
+    });
+
+    it("doesn't wait for a disconnected player", () => {
+      const { state, wrong } = startedGame();
+      state.players[2]!.connection = "disconnected";
+
+      const result = answer(answer(state, "p1", wrong).state, "p2", wrong);
+      expect(result.state.questions[0]!.endReason).toBe("allLockedOut");
+    });
+
+    it("doesn't wait for a spectating host or a player who left", () => {
+      const spectated = startedGame("spectator");
+      const afterP2 = answer(spectated.state, "p2", spectated.wrong).state;
+      expect(answer(afterP2, "p3", spectated.wrong).state.questions[0]!.endReason).toBe(
+        "allLockedOut",
+      );
+
+      const { state, wrong } = startedGame();
+      state.players[2]!.status = "left";
+      const afterP1 = answer(state, "p1", wrong).state;
+      expect(answer(afterP1, "p2", wrong).state.questions[0]!.endReason).toBe("allLockedOut");
+    });
+
+    it("leaves it to the deadline when nobody is connected", () => {
+      const { state, wrong } = startedGame();
+      for (const player of state.players) player.connection = "disconnected";
+
+      const result = answer(state, "p1", wrong);
+      expect(result.state.stage).toBe("question");
+      expect(closedCount(result.effects)).toBe(0);
+    });
+  });
+
+  describe("at the deadline", () => {
+    const AT_DEADLINE = START + 20_000 + ANSWER_GRACE_MS;
+    const deadline = (state: RoomState, questionId = state.questions[0]!.id) =>
+      expectOk(questionDeadlinePassed(state, { questionId }, makeContext({ now: AT_DEADLINE })));
+
+    it("closes the question with nobody scoring", () => {
+      const { state, correct } = startedGame();
+      const result = deadline(state);
+
+      expect(result.state.questions[0]).toMatchObject({
+        status: "unanswered",
+        endReason: "timeout",
+        winnerPlayerId: null,
+        endedAt: AT_DEADLINE,
+      });
+      expect(result.state.players.every((p) => p.score === 0)).toBe(true);
+      expect(result.effects).toEqual([
+        {
+          type: "broadcast",
+          event: "question:closed",
+          payload: {
+            questionId: state.questions[0]!.id,
+            endReason: "timeout",
+            correctOptionId: correct,
+            explanation: "Because 1.",
+            nextQuestionAt: AT_DEADLINE + 4_000,
+            stateVersion: 3,
+          },
+        },
+        {
+          type: "setTimer",
+          at: AT_DEADLINE + 4_000,
+          timer: { slot: "progress", kind: "revealOver" },
+        },
+      ]);
+    });
+
+    it("is a no-op if a correct answer got there first", () => {
+      const { state, correct } = startedGame();
+      const answered = answer(state, "p2", correct).state;
+
+      const result = deadline(answered);
+      expect(result.state).toBe(answered);
+      expect(result.effects).toEqual([]);
+    });
+
+    it("turns away an answer that arrives after it fired", () => {
+      const { state, correct } = startedGame();
+      const timedOut = deadline(state).state;
+
+      const late = submitAnswer(
+        timedOut,
+        { playerId: "p2", questionId: timedOut.questions[0]!.id, optionId: correct },
+        makeContext({ now: AT_DEADLINE }),
+      );
+      expect(late).toEqual({ ok: false, code: "questionClosed" });
+    });
+
+    it("ignores an old timer for a different question", () => {
+      const { state } = startedGame();
+      const result = deadline(state, "some-old-question");
+      expect(result.state).toBe(state);
+      expect(result.effects).toEqual([]);
+    });
+
+    it("never changes the state it was given", () => {
+      const { state } = startedGame();
+      const before = structuredClone(state);
+      deadline(state);
+      expect(state).toEqual(before);
+    });
   });
 });

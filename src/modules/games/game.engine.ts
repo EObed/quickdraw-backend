@@ -10,6 +10,7 @@ import type {
   GameSettings,
   OptionId,
   PlayerRole,
+  QuestionEndReason,
   QuestionSnapshot,
   RoomEvents,
   RoomState,
@@ -42,6 +43,22 @@ function broadcast<E extends keyof RoomEvents>(event: E, payload: RoomEvents[E])
 // Players taking part in the main game: still in the room and not a spectating host.
 function answeringPlayers(state: RoomState) {
   return state.players.filter((player) => player.status === "active" && player.role === "player");
+}
+
+// Who may answer a question: the answering players in the main game, the contenders in a shootout.
+function eligiblePlayers(state: RoomState, question: GameQuestionState) {
+  return question.phase === "main"
+    ? answeringPlayers(state)
+    : state.players.filter((player) => player.shootoutStatus === "contender");
+}
+
+// True when every connected player who may answer has tried and been wrong (G4). Disconnected
+// players don't hold a question open, but with nobody connected the deadline decides instead.
+function everyoneLockedOut(state: RoomState, question: GameQuestionState): boolean {
+  const connected = eligiblePlayers(state, question).filter((p) => p.connection === "connected");
+  return (
+    connected.length > 0 && connected.every((player) => question.attempts[player.id] !== undefined)
+  );
 }
 
 // Fisher–Yates shuffle: every order is equally likely. Returns a new array.
@@ -136,10 +153,7 @@ function activateQuestion(state: RoomState, index: number, ctx: EngineContext): 
   state.nextQuestionAt = null;
 
   const phaseQuestions = state.questions.filter((q) => q.phase === question.phase);
-  const eligible =
-    question.phase === "main"
-      ? answeringPlayers(state)
-      : state.players.filter((player) => player.shootoutStatus === "contender");
+  const eligible = eligiblePlayers(state, question);
 
   return [
     broadcast("question:new", {
@@ -162,6 +176,38 @@ function activateQuestion(state: RoomState, index: number, ctx: EngineContext): 
       at: endsAt + ANSWER_GRACE_MS,
       timer: { slot: "progress", kind: "questionDeadline", questionId: question.id },
     },
+  ];
+}
+
+// Ends the live question and starts the reveal (§24.1): everyone sees the correct option until
+// nextQuestionAt. Setting the reveal timer replaces the deadline timer in the same slot (G9).
+// Changes `state` in place; callers pass their own copy.
+function closeQuestion(
+  state: RoomState,
+  endReason: Exclude<QuestionEndReason, "gameEnded">,
+  ctx: EngineContext,
+): Effect[] {
+  const question = state.questions[state.currentQuestionIndex]!;
+  const nextQuestionAt = ctx.now + state.settings.revealDurationSec * 1000;
+
+  question.status = endReason === "correctAnswer" ? "answered" : "unanswered";
+  question.endReason = endReason;
+  question.endedAt = ctx.now;
+  state.stage = "reveal";
+  state.nextQuestionAt = nextQuestionAt;
+  state.lastActivityAt = ctx.now;
+
+  return [
+    // Never the winner and never scores (§24.1).
+    broadcast("question:closed", {
+      questionId: question.id,
+      endReason,
+      correctOptionId: question.snapshot.correctOptionId,
+      explanation: question.snapshot.explanation,
+      nextQuestionAt,
+      stateVersion: nextVersion(state),
+    }),
+    { type: "setTimer", at: nextQuestionAt, timer: { slot: "progress", kind: "revealOver" } },
   ];
 }
 
@@ -232,8 +278,8 @@ export function startGame(
 
 // ─── Answers (§7 steps 6–7, G9, G20) ─────────────────────────────────
 
-// A player picks an option. One attempt per question: a wrong answer locks them out of it.
-// TODO (next step): a correct answer also closes the question and scores the point.
+// A player picks an option. One attempt per question: a wrong answer locks them out of it. The first
+// correct answer wins the point and closes the question, as does the last connected player's wrong one.
 export function submitAnswer(
   current: RoomState,
   action: { playerId: string; questionId: string; optionId: OptionId },
@@ -274,5 +320,41 @@ export function submitAnswer(
       payload: { questionId: question.id, correct, lockedOut: !correct },
     },
   ];
+
+  if (correct) {
+    // The point goes to the main-game score, or to shootout points in a shootout (§24.2).
+    const winner = state.players.find((p) => p.id === player.id)!;
+    if (question.phase === "main") winner.score += 1;
+    else winner.shootoutPoints += 1;
+    question.winnerPlayerId = winner.id;
+
+    effects.push(
+      {
+        type: "send",
+        playerId: winner.id,
+        event: "score:update",
+        payload: { score: winner.score, shootoutPoints: winner.shootoutPoints },
+      },
+      ...closeQuestion(state, "correctAnswer", ctx),
+    );
+  } else if (everyoneLockedOut(state, question)) {
+    effects.push(...closeQuestion(state, "allLockedOut", ctx));
+  }
   return { ok: true, state, effects };
+}
+
+// The deadline timer fired. Closes the question if it is still live; an old timer for a question
+// that already closed changes nothing (G9).
+export function questionDeadlinePassed(
+  current: RoomState,
+  action: { questionId: string },
+  ctx: EngineContext,
+): EngineResult {
+  const live = current.questions[current.currentQuestionIndex];
+  if (current.stage !== "question" || live?.id !== action.questionId || live.status !== "active") {
+    return { ok: true, state: current, effects: [] };
+  }
+
+  const state = structuredClone(current);
+  return { ok: true, state, effects: closeQuestion(state, "timeout", ctx) };
 }
