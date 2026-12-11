@@ -3,7 +3,11 @@ import {
   ANSWER_GRACE_MS,
   buildSnapshot,
   endGame,
+  HOST_TRANSFER_MS,
+  hostTransferDue,
   leave,
+  playerDisconnected,
+  playerReconnected,
   questionDeadlinePassed,
   revealOver,
   startGame,
@@ -1179,6 +1183,198 @@ describe("leave", () => {
     const state = startedGame();
     const before = structuredClone(state);
     leave(state, { playerId: "p1" }, makeContext());
+    expect(state).toEqual(before);
+  });
+});
+
+describe("disconnects and host transfer", () => {
+  const DROPPED_AT = START + 2_000;
+  const ctxAt = (now: number) => makeContext({ now });
+  const events = (effects: Effect[]) =>
+    effects.map((effect) => ("event" in effect ? effect.event : effect.type));
+
+  const disconnect = (state: RoomState, playerId: string, now = DROPPED_AT) =>
+    expectOk(playerDisconnected(state, { playerId }, ctxAt(now)));
+  const reconnect = (state: RoomState, playerId: string, now = DROPPED_AT + 10_000) =>
+    expectOk(playerReconnected(state, { playerId }, ctxAt(now)));
+  const transferDue = (
+    state: RoomState,
+    hostPlayerId = "p1",
+    now = DROPPED_AT + HOST_TRANSFER_MS,
+  ) => expectOk(hostTransferDue(state, { hostPlayerId }, ctxAt(now)));
+
+  function startedGame(hostRole: "player" | "spectator" = "player") {
+    return expectOk(
+      startGame(
+        makeLobby(3, {}, hostRole),
+        { playerId: "p1", questions: makeQuestions(12) },
+        makeContext(),
+      ),
+    ).state;
+  }
+
+  describe("playerDisconnected", () => {
+    it("marks the player disconnected, keeps them in the room and tells everyone", () => {
+      const result = disconnect(makeLobby(3), "p2");
+
+      expect(result.state.players[1]).toMatchObject({
+        connection: "disconnected",
+        disconnectedAt: DROPPED_AT,
+        status: "active",
+      });
+      expect(result.effects).toEqual([
+        {
+          type: "broadcast",
+          event: "room:playerDisconnected",
+          payload: { playerId: "p2", stateVersion: 1 },
+        },
+      ]);
+    });
+
+    it("gives a disconnected host 60 seconds before the role moves on", () => {
+      const result = disconnect(makeLobby(3), "p1");
+
+      expect(result.state.hostPlayerId).toBe("p1");
+      expect(result.effects.at(-1)).toEqual({
+        type: "setTimer",
+        at: DROPPED_AT + HOST_TRANSFER_MS,
+        timer: { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: "p1" },
+      });
+    });
+
+    it("closes the question when the last player yet to answer drops (G4)", () => {
+      let state = startedGame();
+      const live = state.questions[0]!;
+      const wrong = live.snapshot.options.find((o) => o.id !== live.snapshot.correctOptionId)!.id;
+      for (const playerId of ["p2", "p3"]) {
+        state = expectOk(
+          submitAnswer(
+            state,
+            { playerId, questionId: live.id, optionId: wrong },
+            ctxAt(START + 1_000),
+          ),
+        ).state;
+      }
+
+      // p1 is also the host, so the transfer timer is set before the question closes.
+      const result = disconnect(state, "p1");
+      expect(result.state.questions[0]!.endReason).toBe("allLockedOut");
+      expect(events(result.effects)).toEqual([
+        "room:playerDisconnected",
+        "setTimer",
+        "question:closed",
+        "setTimer",
+      ]);
+    });
+
+    it("leaves the question to the deadline when everyone has dropped", () => {
+      let state = startedGame();
+      for (const playerId of ["p1", "p2", "p3"]) state = disconnect(state, playerId).state;
+      expect(state.stage).toBe("question");
+      expect(state.questions[0]!.status).toBe("active");
+    });
+
+    it("changes nothing if they are already disconnected, have left, or the game is over", () => {
+      const dropped = disconnect(makeLobby(3), "p2").state;
+      expect(disconnect(dropped, "p2")).toEqual({ ok: true, state: dropped, effects: [] });
+
+      const left = expectOk(leave(startedGame(), { playerId: "p2" }, makeContext())).state;
+      expect(disconnect(left, "p2")).toEqual({ ok: true, state: left, effects: [] });
+
+      const scored = startedGame();
+      scored.players[1]!.score = 1;
+      const over = expectOk(endGame(scored, { playerId: "p1" }, makeContext())).state;
+      expect(disconnect(over, "p3")).toEqual({ ok: true, state: over, effects: [] });
+    });
+  });
+
+  describe("playerReconnected", () => {
+    it("marks the player connected again and tells everyone", () => {
+      const dropped = disconnect(makeLobby(3), "p2").state;
+      const result = reconnect(dropped, "p2");
+
+      expect(result.state.players[1]).toMatchObject({
+        connection: "connected",
+        disconnectedAt: null,
+      });
+      expect(result.effects).toEqual([
+        {
+          type: "broadcast",
+          event: "room:playerReconnected",
+          payload: { playerId: "p2", stateVersion: 2 },
+        },
+      ]);
+    });
+
+    it("lets a host who comes back in time keep the role", () => {
+      const back = reconnect(disconnect(makeLobby(3), "p1").state, "p1");
+
+      expect(back.effects.at(-1)).toEqual({ type: "clearTimer", slot: "hostTransfer" });
+      // Even if the cleared timer still fires, it does nothing.
+      expect(transferDue(back.state)).toEqual({ ok: true, state: back.state, effects: [] });
+      expect(back.state.hostPlayerId).toBe("p1");
+    });
+
+    it("changes nothing for a player who is already connected", () => {
+      const lobby = makeLobby(3);
+      expect(reconnect(lobby, "p2")).toEqual({ ok: true, state: lobby, effects: [] });
+    });
+  });
+
+  describe("hostTransferDue", () => {
+    it("hands the role to the earliest-joined connected answering player", () => {
+      let lobby = disconnect(makeLobby(3), "p2").state;
+      lobby = disconnect(lobby, "p1").state;
+      const result = transferDue(lobby);
+
+      expect(result.state.hostPlayerId).toBe("p3");
+      expect(result.state.players.map((p) => p.isHost)).toEqual([false, false, true]);
+      expect(events(result.effects)).toEqual(["room:hostChanged"]);
+    });
+
+    it("works mid-game, and a spectating host is replaced by an answering player", () => {
+      const state = disconnect(startedGame("spectator"), "p1").state;
+      const result = transferDue(state);
+      expect(result.state.hostPlayerId).toBe("p2");
+      expect(result.state.status).toBe("inProgress");
+    });
+
+    it("brings the old host back as a normal player", () => {
+      const replaced = transferDue(disconnect(makeLobby(3), "p1").state).state;
+      const back = reconnect(replaced, "p1", DROPPED_AT + HOST_TRANSFER_MS + 5_000);
+
+      expect(back.state.hostPlayerId).toBe("p2");
+      expect(back.state.players[0]).toMatchObject({ isHost: false, connection: "connected" });
+      expect(events(back.effects)).toEqual(["room:playerReconnected"]);
+    });
+
+    it("keeps the host and waits another 60 seconds if nobody else is connected", () => {
+      let lobby = makeLobby(3);
+      for (const playerId of ["p2", "p3", "p1"]) lobby = disconnect(lobby, playerId).state;
+      const result = transferDue(lobby);
+
+      expect(result.state).toBe(lobby);
+      expect(result.effects).toEqual([
+        {
+          type: "setTimer",
+          at: DROPPED_AT + 2 * HOST_TRANSFER_MS,
+          timer: { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: "p1" },
+        },
+      ]);
+    });
+
+    it("ignores a timer for someone who is no longer the host", () => {
+      const lobby = makeLobby(3);
+      expect(transferDue(lobby, "p2")).toEqual({ ok: true, state: lobby, effects: [] });
+    });
+  });
+
+  it("never changes the state it was given", () => {
+    const state = startedGame();
+    const before = structuredClone(state);
+    playerDisconnected(state, { playerId: "p1" }, makeContext());
+    playerReconnected(state, { playerId: "p2" }, makeContext());
+    hostTransferDue(state, { hostPlayerId: "p1" }, makeContext());
     expect(state).toEqual(before);
   });
 });

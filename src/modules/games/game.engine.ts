@@ -533,3 +533,103 @@ export function leave(
   }
   return { ok: true, state, effects };
 }
+
+// ─── Connections (G3, G4) ────────────────────────────────────────────
+
+// How long the host may be disconnected before the role moves on (G3).
+export const HOST_TRANSFER_MS = 60_000;
+
+// A player's socket dropped. They stay in the room with their score. A disconnected host has
+// HOST_TRANSFER_MS to come back before the role moves on. A disconnected player doesn't hold a
+// question open (G4), so this can close it as all locked out.
+export function playerDisconnected(
+  current: RoomState,
+  action: { playerId: string },
+  ctx: EngineContext,
+): EngineResult {
+  const player = current.players.find((p) => p.id === action.playerId);
+  const open = current.status === "waiting" || current.status === "inProgress";
+  if (!player || player.status === "left" || player.connection === "disconnected" || !open) {
+    return { ok: true, state: current, effects: [] };
+  }
+
+  const state = structuredClone(current);
+  const updated = state.players.find((p) => p.id === player.id)!;
+  updated.connection = "disconnected";
+  updated.disconnectedAt = ctx.now;
+  state.lastActivityAt = ctx.now;
+
+  const effects: Effect[] = [
+    broadcast("room:playerDisconnected", { playerId: player.id, stateVersion: nextVersion(state) }),
+  ];
+  if (player.id === state.hostPlayerId) {
+    effects.push({
+      type: "setTimer",
+      at: ctx.now + HOST_TRANSFER_MS,
+      timer: { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: player.id },
+    });
+  }
+
+  const live = state.questions[state.currentQuestionIndex];
+  if (state.stage === "question" && live?.status === "active" && everyoneLockedOut(state, live)) {
+    effects.push(...closeQuestion(state, "allLockedOut", ctx));
+  }
+  return { ok: true, state, effects };
+}
+
+// A disconnected player is back. A host who returns in time keeps the role; one who was replaced
+// comes back as a normal player (G3).
+export function playerReconnected(
+  current: RoomState,
+  action: { playerId: string },
+  ctx: EngineContext,
+): EngineResult {
+  const player = current.players.find((p) => p.id === action.playerId);
+  const open = current.status === "waiting" || current.status === "inProgress";
+  if (!player || player.status === "left" || player.connection === "connected" || !open) {
+    return { ok: true, state: current, effects: [] };
+  }
+
+  const state = structuredClone(current);
+  const updated = state.players.find((p) => p.id === player.id)!;
+  updated.connection = "connected";
+  updated.disconnectedAt = null;
+  state.lastActivityAt = ctx.now;
+
+  const effects: Effect[] = [
+    broadcast("room:playerReconnected", { playerId: player.id, stateVersion: nextVersion(state) }),
+  ];
+  if (player.id === state.hostPlayerId) effects.push({ type: "clearTimer", slot: "hostTransfer" });
+  return { ok: true, state, effects };
+}
+
+// The host-transfer timer fired: the host has been disconnected for HOST_TRANSFER_MS. The role goes
+// to the earliest-joined connected answering player. If nobody else is connected either, the host
+// keeps it for now and the timer is set again. An old timer (the host came back, or changed) does nothing.
+export function hostTransferDue(
+  current: RoomState,
+  action: { hostPlayerId: string },
+  ctx: EngineContext,
+): EngineResult {
+  const host = current.players.find((p) => p.id === current.hostPlayerId);
+  const open = current.status === "waiting" || current.status === "inProgress";
+  if (!open || !host || host.id !== action.hostPlayerId || host.connection === "connected") {
+    return { ok: true, state: current, effects: [] };
+  }
+
+  const someoneConnected = answeringPlayers(current).some(
+    (p) => p.id !== host.id && p.connection === "connected",
+  );
+  if (!someoneConnected) {
+    const timer = { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: host.id } as const;
+    return {
+      ok: true,
+      state: current,
+      effects: [{ type: "setTimer", at: ctx.now + HOST_TRANSFER_MS, timer }],
+    };
+  }
+
+  const state = structuredClone(current);
+  state.lastActivityAt = ctx.now;
+  return { ok: true, state, effects: transferHost(state) };
+}

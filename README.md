@@ -57,6 +57,8 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - A **spectating host** runs and watches the game, for example on a big screen at a games night. They see the same screens as everyone: the question, the countdown, then the correct option when the question closes. They never answer (`notPlaying`), never score, are never ranked or in a shootout, and don't take a player seat (`maxPlayers` and the 2-player minimum count answering players only). Like everyone, they see the scores only when the game ends.
 - During a game the server runs the questions, so a missing host never blocks play.
 - If the host is disconnected for 60 seconds or leaves, the connected **answering** player who joined earliest becomes host (`room:hostChanged`). A leaving host hands the role on at once. If nobody is connected, the earliest-joined answering player still in the room takes it. The old host comes back as a normal player.
+- After 60 seconds, the role only moves to someone who is **connected**. If nobody else is connected either, the host keeps it and the 60 seconds start again.
+- A disconnected player stays in the room with their score. They don't hold a question open: if everyone still connected has answered wrong, it closes at once.
 - If every player is disconnected for 10 minutes, the game finishes (`abandoned`), or a lobby is closed.
 
 ### Answering and closing a question (G4, §24.1)
