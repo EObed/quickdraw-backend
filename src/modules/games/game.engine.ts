@@ -512,18 +512,27 @@ function continueShootout(state: RoomState, ctx: EngineContext): Effect[] {
   if (state.questions[nextIndex]?.phase === "shootout")
     return activateQuestion(state, nextIndex, ctx);
 
-  // Limit rule: no questions left, so the most shootout points wins; a level top shares the win.
+  // No questions left: the limit rule decides.
+  return finishShootout(state, shootoutLeaders(state), ctx);
+}
+
+// The limit rule (§24.2): the contenders still in with the most shootout points. More than one
+// means they share the win.
+function shootoutLeaders(state: RoomState): PlayerState[] {
+  const contenders = state.players.filter((p) => p.shootoutStatus === "contender");
   const topPoints = Math.max(...contenders.map((p) => p.shootoutPoints));
-  return finishShootout(
-    state,
-    contenders.filter((p) => p.shootoutPoints === topPoints),
-    ctx,
-  );
+  return contenders.filter((p) => p.shootoutPoints === topPoints);
 }
 
 // Announces the shootout result, then the final results. One winner is "won"; several is "shared".
+// endReason defaults to why the main game ended, recorded when the shootout started.
 // Changes `state` in place; callers pass their own copy.
-function finishShootout(state: RoomState, winners: PlayerState[], ctx: EngineContext): Effect[] {
+function finishShootout(
+  state: RoomState,
+  winners: PlayerState[],
+  ctx: EngineContext,
+  endReason: RoomEndReason = state.endReason ?? "completed",
+): Effect[] {
   const winnerIds = winners.map((p) => p.id);
   for (const player of state.players) {
     if (winnerIds.includes(player.id)) player.shootoutStatus = "winner";
@@ -548,8 +557,7 @@ function finishShootout(state: RoomState, winners: PlayerState[], ctx: EngineCon
       stateVersion: nextVersion(state),
     }),
     ...finishRoom(state, ctx, {
-      // Why the main game ended, recorded when the shootout started.
-      endReason: state.endReason ?? "completed",
+      endReason,
       decidedBy: result === "won" ? "shootout" : "shared",
       winnerIds,
       shootout: { contenderIds, points, questionsPlayed },
@@ -560,17 +568,20 @@ function finishShootout(state: RoomState, winners: PlayerState[], ctx: EngineCon
 // ─── Finish (§7 step 10, §24.2) ──────────────────────────────────────
 
 // Ranks the main game. A single top scorer wins. Two or more level at the top (even on 0 points,
-// decided 2026-12-11) play a shootout instead. Players who left are listed with their score but
-// can't win, as in the shootout (§24.2). Changes `state` in place; callers pass their own copy.
+// decided 2026-12-11) play a shootout instead, except in an abandoned game, where nobody is there to
+// play it, so they share the win (decided 2026-12-11). Players who left are listed with their score
+// but can't win, as in the shootout (§24.2). Changes `state` in place; callers pass their own copy.
 function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineContext): Effect[] {
   const active = answeringPlayers(state);
   const topScore = Math.max(...active.map((player) => player.score));
   const leaders = active.filter((player) => player.score === topScore);
 
-  if (leaders.length > 1) return startShootout(state, leaders, endReason, ctx);
+  if (leaders.length > 1 && endReason !== "abandoned") {
+    return startShootout(state, leaders, endReason, ctx);
+  }
   return finishRoom(state, ctx, {
     endReason,
-    decidedBy: "score",
+    decidedBy: leaders.length > 1 ? "shared" : "score",
     winnerIds: leaders.map((player) => player.id),
     shootout: null,
   });
@@ -611,26 +622,33 @@ export function endGame(
   ctx: EngineContext,
 ): EngineResult {
   if (action.playerId !== current.hostPlayerId) return { ok: false, code: "notHost" };
-  // TODO (Phase 3.5): ending during a shootout (the most shootout points wins).
-  if (current.status !== "inProgress" || current.phase !== "main") {
-    return { ok: true, state: current, effects: [] };
-  }
+  if (current.status !== "inProgress") return { ok: true, state: current, effects: [] };
 
   const state = structuredClone(current);
   return { ok: true, state, effects: stopGame(state, "hostEnded", ctx) };
 }
 
-// Stops a main game at once: a live question closes as gameEnded (no reveal), the timer is
-// cancelled so it can't fire after the results, and the game is ranked on the scores so far.
-// Changes `state` in place; callers pass their own copy.
-function stopGame(state: RoomState, endReason: RoomEndReason, ctx: EngineContext): Effect[] {
+// Stops the game at once: a live question closes as gameEnded (no reveal), the timer is cancelled so
+// it can't fire after the results, and the game is decided on what has happened so far: the main
+// game on scores, a shootout by the limit rule (§24.2). Changes `state` in place; callers pass their
+// own copy. `winners` overrides the shootout's limit rule (the last contender left wins outright).
+function stopGame(
+  state: RoomState,
+  endReason: RoomEndReason,
+  ctx: EngineContext,
+  winners?: PlayerState[],
+): Effect[] {
   const live = state.questions[state.currentQuestionIndex];
   if (state.stage === "question" && live?.status === "active") {
     live.status = "unanswered";
     live.endReason = "gameEnded";
     live.endedAt = ctx.now;
   }
-  return [{ type: "clearTimer", slot: "progress" }, ...finishMainGame(state, endReason, ctx)];
+  const finish =
+    state.phase === "shootout"
+      ? finishShootout(state, winners ?? shootoutLeaders(state), ctx, endReason)
+      : finishMainGame(state, endReason, ctx);
+  return [{ type: "clearTimer", slot: "progress" }, ...finish];
 }
 
 // ─── Leaving and host changes (G2, G3) ───────────────────────────────
@@ -672,8 +690,10 @@ export function leave(
   if (state.status === "waiting") {
     state.players = state.players.filter((p) => p.id !== leaver.id);
   } else {
-    // TODO (Phase 3.5): a contender who leaves is out of the shootout.
-    state.players.find((p) => p.id === leaver.id)!.status = "left";
+    const left = state.players.find((p) => p.id === leaver.id)!;
+    left.status = "left";
+    // A contender who leaves is out of the shootout (§24.2).
+    if (left.shootoutStatus === "contender") left.shootoutStatus = "out";
   }
 
   const effects: Effect[] = [
@@ -690,7 +710,11 @@ export function leave(
   }
 
   const live = state.questions[state.currentQuestionIndex]!;
-  if (answeringPlayers(state).length === 0) {
+  const contendersLeft = state.players.filter((p) => p.shootoutStatus === "contender");
+  if (state.phase === "shootout" && contendersLeft.length === 1) {
+    // Only one contender is still in, so they win straight away (decided 2026-12-11).
+    effects.push(...stopGame(state, state.endReason ?? "completed", ctx, contendersLeft));
+  } else if (answeringPlayers(state).length === 0) {
     effects.push(...stopGame(state, "abandoned", ctx));
   } else if (
     state.stage === "question" &&

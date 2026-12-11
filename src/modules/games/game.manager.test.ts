@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logger } from "../../utils/logger.js";
-import { ABANDON_MS, ANSWER_GRACE_MS, HOST_TRANSFER_MS } from "./game.engine.js";
+import { ABANDON_MS, ANSWER_GRACE_MS, HOST_TRANSFER_MS, SHOOTOUT_INTRO_MS } from "./game.engine.js";
 import { GameManager } from "./game.manager.js";
 import { makeLobby, makeQuestions, seededRandom, START } from "./engine-test-helpers.js";
 import type { BroadcastEffect, SendEffect } from "./game.types.js";
@@ -157,6 +157,21 @@ describe("GameManager", () => {
         payload: { playerId: "p4", displayName: "Player 4", stateVersion: 1 },
       },
     ]);
+  });
+
+  it("runs a tie into the shootout on its own timers", async () => {
+    await start();
+    // All 3 questions time out: everyone is level on 0, so the shootout intro starts.
+    await vi.advanceTimersByTimeAsync(3 * (QUESTION_MS + ANSWER_GRACE_MS + REVEAL_MS));
+    expect(manager.getRoom(ROOM)).toMatchObject({ phase: "shootout", stage: "shootoutIntro" });
+
+    // After the 3-second intro, the first shootout question is live.
+    await vi.advanceTimersByTimeAsync(SHOOTOUT_INTRO_MS);
+    expect(manager.getRoom(ROOM)?.stage).toBe("question");
+    expect(delivered.at(-1)).toMatchObject({
+      event: "question:new",
+      payload: { phase: "shootout", shootoutQuestion: 1 },
+    });
   });
 
   it("stop() cancels every timer", async () => {
