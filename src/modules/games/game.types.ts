@@ -74,8 +74,8 @@ export type Attempt = {
 
 export type GameQuestionState = {
   id: string;
-  // The question bank row it was copied from.
-  sourceQuestionId: string;
+  // The question bank row it was copied from; null if that row was deleted later.
+  sourceQuestionId: string | null;
   // 1, 2, 3 … in play order. Reserved shootout questions come after the main game.
   position: number;
   phase: GamePhase;

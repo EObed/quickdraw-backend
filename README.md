@@ -28,6 +28,8 @@ pnpm dev               # http://localhost:4000/api/health
 prisma/schema.prisma   models go here (§5 + G24)
 src/config/env.ts      Zod-validated environment
 src/modules/           rooms, players, questions, games, leaderboard
+src/modules/games/     game rules (engine), GameManager, room queue: no database code (ESLint)
+src/modules/game-store/ saving and loading games in PostgreSQL (GameStore)
 src/sockets/           Socket.IO server and handlers
 src/middleware/  src/utils/
 src/app.ts             Express app
