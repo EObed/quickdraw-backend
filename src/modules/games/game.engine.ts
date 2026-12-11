@@ -1,0 +1,231 @@
+// The game engine: pure functions that apply the game rules (guide §7, §23, §24).
+// Each one takes a RoomState, never changes it, and returns a new state plus effects (game.types.ts).
+
+import { SHOOTOUT_RESERVE } from "../../shared/game.js";
+import type {
+  EngineContext,
+  EngineResult,
+  Effect,
+  GameQuestionState,
+  GameSettings,
+  OptionId,
+  PlayerRole,
+  QuestionSnapshot,
+  RoomEvents,
+  RoomState,
+  SourceQuestion,
+} from "./game.types.js";
+
+// ─── Rules ───────────────────────────────────────────────────────────
+
+// Answers received up to this long after endsAt still count, for network jitter (G9).
+export const ANSWER_GRACE_MS = 300;
+// A shootout uses at most this many questions (§24.2).
+export const SHOOTOUT_MAX_QUESTIONS = 5;
+// Players needed to start, unless solo starts are allowed in development (G2).
+export const MIN_PLAYERS = 2;
+
+const OPTION_IDS: OptionId[] = ["a", "b", "c", "d"];
+
+// ─── Helpers ─────────────────────────────────────────────────────────
+
+// Bumps stateVersion and returns the new value, for the next message to players (G19).
+function nextVersion(state: RoomState): number {
+  state.stateVersion += 1;
+  return state.stateVersion;
+}
+
+function broadcast<E extends keyof RoomEvents>(event: E, payload: RoomEvents[E]): Effect {
+  return { type: "broadcast", event, payload } as Effect;
+}
+
+// Players taking part in the main game: still in the room and not a spectating host.
+function answeringPlayers(state: RoomState) {
+  return state.players.filter((player) => player.status === "active" && player.role === "player");
+}
+
+// Fisher–Yates shuffle: every order is equally likely. Returns a new array.
+function shuffle<T>(items: readonly T[], random: () => number): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j]!, result[i]!];
+  }
+  return result;
+}
+
+// ─── Lobby ───────────────────────────────────────────────────────────
+
+// The in-memory state for a room that has just been created, still in its lobby.
+export function createLobbyState(room: {
+  id: string;
+  code: string;
+  settings: GameSettings;
+  host: { id: string; displayName: string; role: PlayerRole };
+  now: number;
+}): RoomState {
+  return {
+    id: room.id,
+    code: room.code,
+    status: "waiting",
+    stage: "lobby",
+    phase: "main",
+    settings: room.settings,
+    hostPlayerId: room.host.id,
+    players: [
+      {
+        id: room.host.id,
+        displayName: room.host.displayName,
+        joinOrder: 1,
+        isHost: true,
+        role: room.host.role,
+        score: 0,
+        status: "active",
+        connection: "connected",
+        disconnectedAt: null,
+        shootoutStatus: "none",
+        shootoutPoints: 0,
+      },
+    ],
+    questions: [],
+    currentQuestionIndex: -1,
+    nextQuestionAt: null,
+    endReason: null,
+    decidedBy: null,
+    stateVersion: 0,
+    lastActivityAt: room.now,
+    startedAt: null,
+    endedAt: null,
+  };
+}
+
+// ─── Snapshots (G7) ──────────────────────────────────────────────────
+
+// Copies a bank question for this game: options shuffled, then named a–d in their new order, so
+// neither the order nor the ids give the answer away. The correct id stays on the server.
+export function buildSnapshot(question: SourceQuestion, random: () => number): QuestionSnapshot {
+  const correctCount = question.options.filter((option) => option.isCorrect).length;
+  if (question.options.length !== OPTION_IDS.length || correctCount !== 1) {
+    throw new Error(`Question ${question.id} needs exactly 4 options and 1 correct option`);
+  }
+
+  const shuffled = shuffle(question.options, random);
+  const correctIndex = shuffled.findIndex((option) => option.isCorrect);
+  return {
+    text: question.text,
+    difficulty: question.difficulty,
+    options: shuffled.map((option, index) => ({ id: OPTION_IDS[index]!, text: option.text })),
+    correctOptionId: OPTION_IDS[correctIndex]!,
+    explanation: question.explanation,
+  };
+}
+
+// ─── Questions ───────────────────────────────────────────────────────
+
+// Makes question `index` the live question: sets its deadline, tells everyone (without the answer)
+// and arms the deadline timer. Changes `state` in place; callers pass their own copy.
+function activateQuestion(state: RoomState, index: number, ctx: EngineContext): Effect[] {
+  const question = state.questions[index]!;
+  const endsAt = ctx.now + state.settings.questionDurationSec * 1000;
+
+  question.status = "active";
+  question.startedAt = ctx.now;
+  question.endsAt = endsAt;
+  state.currentQuestionIndex = index;
+  state.stage = "question";
+  state.nextQuestionAt = null;
+
+  const phaseQuestions = state.questions.filter((q) => q.phase === question.phase);
+  const eligible =
+    question.phase === "main"
+      ? answeringPlayers(state)
+      : state.players.filter((player) => player.shootoutStatus === "contender");
+
+  return [
+    broadcast("question:new", {
+      questionId: question.id,
+      phase: question.phase,
+      number: phaseQuestions.indexOf(question) + 1,
+      total: question.phase === "main" ? phaseQuestions.length : SHOOTOUT_MAX_QUESTIONS,
+      shootoutQuestion: question.shootoutQuestion,
+      text: question.snapshot.text,
+      // Only id and text: never correctOptionId (G7).
+      options: question.snapshot.options.map(({ id, text }) => ({ id, text })),
+      startedAt: ctx.now,
+      endsAt,
+      serverNow: ctx.now,
+      eligiblePlayerIds: eligible.map((player) => player.id),
+      stateVersion: nextVersion(state),
+    }),
+    {
+      type: "setTimer",
+      at: endsAt + ANSWER_GRACE_MS,
+      timer: { slot: "progress", kind: "questionDeadline", questionId: question.id },
+    },
+  ];
+}
+
+// ─── Start (§7 step 4, G2, G5) ───────────────────────────────────────
+
+// The host starts the game. `questions` are picked at random by the caller: questionCount for the
+// main game first, then extras reserved for a tie-break shootout (at least 2, at most 5 are kept).
+export function startGame(
+  current: RoomState,
+  action: { playerId: string; questions: SourceQuestion[] },
+  ctx: EngineContext,
+): EngineResult {
+  if (current.status !== "waiting") return { ok: false, code: "gameAlreadyStarted" };
+
+  const starter = current.players.find((player) => player.id === action.playerId);
+  if (!starter || starter.id !== current.hostPlayerId) return { ok: false, code: "notHost" };
+
+  const minPlayers = ctx.allowSoloStart ? 1 : MIN_PLAYERS;
+  if (answeringPlayers(current).length < minPlayers) return { ok: false, code: "notEnoughPlayers" };
+
+  const { questionCount } = current.settings;
+  const needed = questionCount + SHOOTOUT_RESERVE;
+  if (action.questions.length < needed) {
+    return {
+      ok: false,
+      code: "notEnoughQuestions",
+      message: `Not enough questions for a ${questionCount}-question game (${action.questions.length} available)`,
+    };
+  }
+
+  const state = structuredClone(current);
+  const kept = action.questions.slice(0, questionCount + SHOOTOUT_MAX_QUESTIONS);
+  state.questions = kept.map((source, index): GameQuestionState => {
+    const isMain = index < questionCount;
+    return {
+      id: ctx.newId(),
+      sourceQuestionId: source.id,
+      position: index + 1,
+      phase: isMain ? "main" : "shootout",
+      shootoutQuestion: isMain ? null : index - questionCount + 1,
+      status: "pending",
+      endReason: null,
+      snapshot: buildSnapshot(source, ctx.random),
+      winnerPlayerId: null,
+      startedAt: null,
+      endsAt: null,
+      endedAt: null,
+      attempts: {},
+    };
+  });
+
+  state.status = "inProgress";
+  state.phase = "main";
+  state.startedAt = ctx.now;
+  state.lastActivityAt = ctx.now;
+
+  const effects: Effect[] = [
+    broadcast("game:started", {
+      settings: state.settings,
+      totalQuestions: questionCount,
+      firstQuestionAt: ctx.now,
+      stateVersion: nextVersion(state),
+    }),
+    ...activateQuestion(state, 0, ctx),
+  ];
+  return { ok: true, state, effects };
+}
