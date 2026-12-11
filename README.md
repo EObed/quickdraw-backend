@@ -47,14 +47,16 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - 2–12 answering players, including the host if they play (`maxPlayers`, default 12; a spectating host takes no seat). Starting with 1 player is allowed only when `NODE_ENV=development`.
 - Display names: trimmed, repeated spaces squashed to one, 1–20 characters. Letters (any language), digits, spaces, emoji and `. , ' - _`. Unique in a room, ignoring case. A clash returns `nameTaken`.
 - No late joining: joining a room that is not `waiting` returns `gameAlreadyStarted`. Reconnecting with an existing token is always allowed.
-- Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `left`, keep their score for the results and stop counting as an active player.
+- Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `left`, keep their score for the results and stop counting as an active player. A player who left can't come back.
+- When the last person leaves a lobby, the room closes at once (`closed`) and its code stops working.
+- When every answering player has left a game (a spectating host may still be there), it finishes at once as `abandoned`. Nobody wins, since leavers can't.
 
 ### Host (G3)
 
 - When creating the room the host chooses to **play** (default) or **spectate**. Only the host can start or end the game either way.
 - A **spectating host** runs and watches the game, for example on a big screen at a games night. They see the same screens as everyone: the question, the countdown, then the correct option when the question closes. They never answer (`notPlaying`), never score, are never ranked or in a shootout, and don't take a player seat (`maxPlayers` and the 2-player minimum count answering players only). Like everyone, they see the scores only when the game ends.
 - During a game the server runs the questions, so a missing host never blocks play.
-- If the host is disconnected for 60 seconds or leaves, the connected **answering** player who joined earliest becomes host (`room:hostChanged`). The old host comes back as a normal player.
+- If the host is disconnected for 60 seconds or leaves, the connected **answering** player who joined earliest becomes host (`room:hostChanged`). A leaving host hands the role on at once. If nobody is connected, the earliest-joined answering player still in the room takes it. The old host comes back as a normal player.
 - If every player is disconnected for 10 minutes, the game finishes (`abandoned`), or a lobby is closed.
 
 ### Answering and closing a question (G4, §24.1)

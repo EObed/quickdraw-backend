@@ -448,17 +448,88 @@ export function endGame(
   }
 
   const state = structuredClone(current);
+  return { ok: true, state, effects: stopGame(state, "hostEnded", ctx) };
+}
+
+// Stops a main game at once: a live question closes as gameEnded (no reveal), the timer is
+// cancelled so it can't fire after the results, and the game is ranked on the scores so far.
+// Changes `state` in place; callers pass their own copy.
+function stopGame(state: RoomState, endReason: RoomEndReason, ctx: EngineContext): Effect[] {
   const live = state.questions[state.currentQuestionIndex];
   if (state.stage === "question" && live?.status === "active") {
     live.status = "unanswered";
     live.endReason = "gameEnded";
     live.endedAt = ctx.now;
   }
+  return [{ type: "clearTimer", slot: "progress" }, ...finishMainGame(state, endReason, ctx)];
+}
 
-  // Cancels the deadline or reveal timer, so it can't fire after the results.
-  const effects: Effect[] = [
-    { type: "clearTimer", slot: "progress" },
-    ...finishMainGame(state, "hostEnded", ctx),
+// ─── Leaving and host changes (G2, G3) ───────────────────────────────
+
+// Makes the earliest-joined connected answering player the host (G3). If nobody is connected, the
+// earliest-joined answering player still in the room takes it; if nobody is left, there is no host.
+// Changes `state` in place; callers pass their own copy.
+function transferHost(state: RoomState): Effect[] {
+  const candidates = answeringPlayers(state).filter((p) => p.id !== state.hostPlayerId);
+  const next = candidates.find((p) => p.connection === "connected") ?? candidates[0] ?? null;
+
+  for (const player of state.players) player.isHost = player.id === next?.id;
+  state.hostPlayerId = next?.id ?? null;
+  if (!next) return [];
+  return [
+    broadcast("room:hostChanged", { hostPlayerId: next.id, stateVersion: nextVersion(state) }),
   ];
+}
+
+// A player leaves on purpose (room:leave). In the lobby they are removed; during a game they are
+// marked left, keep their score for the results and stop counting as a player. A leaving host hands
+// the role on at once. An empty lobby closes; a game with no players left finishes as abandoned
+// (all decided 2026-12-11). Leaving twice, or after the game, changes nothing.
+export function leave(
+  current: RoomState,
+  action: { playerId: string },
+  ctx: EngineContext,
+): EngineResult {
+  const leaver = current.players.find((p) => p.id === action.playerId);
+  const open = current.status === "waiting" || current.status === "inProgress";
+  if (!leaver || leaver.status === "left" || !open) {
+    return { ok: true, state: current, effects: [] };
+  }
+
+  const state = structuredClone(current);
+  const wasHost = leaver.id === state.hostPlayerId;
+  state.lastActivityAt = ctx.now;
+
+  if (state.status === "waiting") {
+    state.players = state.players.filter((p) => p.id !== leaver.id);
+  } else {
+    // TODO (Phase 3.5): a contender who leaves is out of the shootout.
+    state.players.find((p) => p.id === leaver.id)!.status = "left";
+  }
+
+  const effects: Effect[] = [
+    broadcast("room:playerLeft", { playerId: leaver.id, stateVersion: nextVersion(state) }),
+  ];
+  if (wasHost) effects.push(...transferHost(state));
+
+  if (state.status === "waiting") {
+    if (state.players.length === 0) {
+      state.status = "closed";
+      state.endedAt = ctx.now;
+    }
+    return { ok: true, state, effects };
+  }
+
+  const live = state.questions[state.currentQuestionIndex]!;
+  if (answeringPlayers(state).length === 0) {
+    effects.push(...stopGame(state, "abandoned", ctx));
+  } else if (
+    state.stage === "question" &&
+    live.status === "active" &&
+    everyoneLockedOut(state, live)
+  ) {
+    // The leaver was the last player who hadn't answered yet (G4).
+    effects.push(...closeQuestion(state, "allLockedOut", ctx));
+  }
   return { ok: true, state, effects };
 }

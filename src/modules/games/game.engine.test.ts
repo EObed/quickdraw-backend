@@ -3,6 +3,7 @@ import {
   ANSWER_GRACE_MS,
   buildSnapshot,
   endGame,
+  leave,
   questionDeadlinePassed,
   revealOver,
   startGame,
@@ -989,6 +990,195 @@ describe("endGame", () => {
     const { state } = midGame();
     const before = structuredClone(state);
     end(state);
+    expect(state).toEqual(before);
+  });
+});
+
+describe("leave", () => {
+  const LEFT_AT = START + 3_000;
+  const leaveRoom = (state: RoomState, playerId: string) =>
+    expectOk(leave(state, { playerId }, makeContext({ now: LEFT_AT })));
+  const events = (effects: Effect[]) =>
+    effects.map((effect) => ("event" in effect ? effect.event : effect.type));
+
+  function startedGame(playerCount = 3, hostRole: "player" | "spectator" = "player") {
+    return expectOk(
+      startGame(
+        makeLobby(playerCount, {}, hostRole),
+        { playerId: "p1", questions: makeQuestions(12) },
+        makeContext(),
+      ),
+    ).state;
+  }
+
+  describe("in the lobby", () => {
+    it("removes the player and tells everyone", () => {
+      const result = leaveRoom(makeLobby(3), "p2");
+
+      expect(result.state.players.map((p) => p.id)).toEqual(["p1", "p3"]);
+      expect(result.state.lastActivityAt).toBe(LEFT_AT);
+      expect(result.effects).toEqual([
+        {
+          type: "broadcast",
+          event: "room:playerLeft",
+          payload: { playerId: "p2", stateVersion: 1 },
+        },
+      ]);
+    });
+
+    it("hands the host role to the earliest-joined connected player", () => {
+      const lobby = makeLobby(3);
+      lobby.players[1]!.connection = "disconnected";
+      const result = leaveRoom(lobby, "p1");
+
+      expect(result.state.hostPlayerId).toBe("p3");
+      expect(result.state.players.map((p) => [p.id, p.isHost])).toEqual([
+        ["p2", false],
+        ["p3", true],
+      ]);
+      expect(result.effects).toEqual([
+        {
+          type: "broadcast",
+          event: "room:playerLeft",
+          payload: { playerId: "p1", stateVersion: 1 },
+        },
+        {
+          type: "broadcast",
+          event: "room:hostChanged",
+          payload: { hostPlayerId: "p3", stateVersion: 2 },
+        },
+      ]);
+    });
+
+    it("hands the role to a disconnected player if nobody is connected", () => {
+      const lobby = makeLobby(3);
+      lobby.players[1]!.connection = "disconnected";
+      lobby.players[2]!.connection = "disconnected";
+      expect(leaveRoom(lobby, "p1").state.hostPlayerId).toBe("p2");
+    });
+
+    it("closes the room when the last person leaves", () => {
+      const result = leaveRoom(makeLobby(1), "p1");
+
+      expect(result.state).toMatchObject({
+        status: "closed",
+        players: [],
+        hostPlayerId: null,
+        endedAt: LEFT_AT,
+      });
+      expect(events(result.effects)).toEqual(["room:playerLeft"]);
+    });
+  });
+
+  describe("during a game", () => {
+    it("marks the player as left, keeps their score and tells everyone", () => {
+      const state = startedGame();
+      state.players[1]!.score = 2;
+      const result = leaveRoom(state, "p2");
+
+      expect(result.state.players[1]).toMatchObject({ id: "p2", status: "left", score: 2 });
+      expect(result.state.status).toBe("inProgress");
+      expect(events(result.effects)).toEqual(["room:playerLeft"]);
+    });
+
+    it("turns away the leaver's answers", () => {
+      const state = leaveRoom(startedGame(), "p2").state;
+      const live = state.questions[0]!;
+      expect(
+        submitAnswer(
+          state,
+          { playerId: "p2", questionId: live.id, optionId: live.snapshot.correctOptionId },
+          makeContext({ now: LEFT_AT + 1 }),
+        ),
+      ).toEqual({ ok: false, code: "notPlaying" });
+    });
+
+    it("hands the host role on, even from a spectating host, to an answering player", () => {
+      const result = leaveRoom(startedGame(3, "spectator"), "p1");
+
+      expect(result.state.hostPlayerId).toBe("p2");
+      expect(result.state.players[0]).toMatchObject({ status: "left", isHost: false });
+      expect(events(result.effects)).toEqual(["room:playerLeft", "room:hostChanged"]);
+    });
+
+    it("closes the question when the leaver was the last one who hadn't answered (G4)", () => {
+      let state = startedGame();
+      const live = state.questions[0]!;
+      const wrong = live.snapshot.options.find((o) => o.id !== live.snapshot.correctOptionId)!.id;
+      for (const playerId of ["p1", "p2"]) {
+        state = expectOk(
+          submitAnswer(
+            state,
+            { playerId, questionId: live.id, optionId: wrong },
+            makeContext({ now: START + 1_000 }),
+          ),
+        ).state;
+      }
+
+      const result = leaveRoom(state, "p3");
+      expect(result.state.questions[0]).toMatchObject({
+        status: "unanswered",
+        endReason: "allLockedOut",
+      });
+      expect(events(result.effects)).toEqual(["room:playerLeft", "question:closed", "setTimer"]);
+    });
+
+    it("keeps the game going while at least one player is left", () => {
+      const state = leaveRoom(leaveRoom(startedGame(), "p2").state, "p3").state;
+      expect(state).toMatchObject({ status: "inProgress", stage: "question" });
+    });
+
+    it("finishes the game as abandoned when every player has left", () => {
+      let state = startedGame(2);
+      state.players[1]!.score = 1;
+      state = leaveRoom(state, "p2").state;
+      const result = leaveRoom(state, "p1");
+
+      expect(result.state).toMatchObject({
+        status: "finished",
+        stage: "results",
+        endReason: "abandoned",
+        hostPlayerId: null,
+      });
+      expect(result.state.questions[0]!.endReason).toBe("gameEnded");
+      expect(events(result.effects)).toEqual(["room:playerLeft", "clearTimer", "game:finished"]);
+      // Leavers can't win, so nobody does; the scores are still listed.
+      expect(result.effects.at(-1)).toMatchObject({
+        payload: {
+          endReason: "abandoned",
+          winnerIds: [],
+          standings: [
+            { playerId: "p2", score: 1, status: "left" },
+            { playerId: "p1", score: 0, status: "left" },
+          ],
+        },
+      });
+    });
+
+    it("finishes as abandoned when only a spectating host is left", () => {
+      let state = startedGame(3, "spectator");
+      state = leaveRoom(state, "p2").state;
+      const result = leaveRoom(state, "p3");
+      expect(result.state).toMatchObject({ status: "finished", endReason: "abandoned" });
+    });
+  });
+
+  it("changes nothing when leaving twice, or after the game has finished", () => {
+    const left = leaveRoom(startedGame(), "p2").state;
+    expect(leaveRoom(left, "p2")).toEqual({ ok: true, state: left, effects: [] });
+
+    // p2 has a point so there is a single winner and the game really finishes.
+    const scored = startedGame();
+    scored.players[1]!.score = 1;
+    const over = expectOk(endGame(scored, { playerId: "p1" }, makeContext())).state;
+    expect(over.status).toBe("finished");
+    expect(leaveRoom(over, "p3")).toEqual({ ok: true, state: over, effects: [] });
+  });
+
+  it("never changes the state it was given", () => {
+    const state = startedGame();
+    const before = structuredClone(state);
+    leave(state, { playerId: "p1" }, makeContext());
     expect(state).toEqual(before);
   });
 });
