@@ -91,6 +91,8 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Only the tied players (contenders) answer. Anyone else gets `notInShootout`.
 - Normal question rules apply. The first contender to answer **2** shootout questions correctly wins straight away.
 - At most 5 shootout questions, never repeated from the main game. If nobody reaches 2, or the host ends the game, the most shootout points wins. A level top **shares** the win (the only shared win).
+- If fewer than 5 questions were reserved (the bank had only `questionCount + 2` to `+ 4`), the shootout has that many, and players are told the real number.
+- The winning point's question still gets its reveal, like every other question; the shootout result and final results follow when it ends.
 - A disconnected contender stays in but can't answer. A contender who leaves is out. If only one is left, they win.
 - Each contender sees only their own shootout points.
 

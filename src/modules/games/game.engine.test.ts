@@ -1792,3 +1792,206 @@ describe("shootout: starting it", () => {
     });
   });
 });
+
+describe("shootout: playing it out", () => {
+  // Reaches the first shootout question with `contenders` tied: a game of one question per contender,
+  // each won by one contender, among `players` players. Then plays shootout questions: winners[i]
+  // answers question i correctly, null lets it time out. Every close is followed by its reveal.
+  // Returns the state and every effect from the shootout's start on.
+  function playShootout(
+    winners: (string | null)[],
+    { contenders = ["p2", "p3"], players = 3, reserve = 5 } = {},
+  ) {
+    let { state } = expectOk(
+      startGame(
+        makeLobby(players, { questionCount: contenders.length }),
+        { playerId: "p1", questions: makeQuestions(contenders.length + reserve) },
+        makeContext(),
+      ),
+    );
+    const effects: Effect[] = [];
+    const play = (winner: string | null) => {
+      const live = state.questions[state.currentQuestionIndex]!;
+      const closed = expectOk(
+        winner
+          ? submitAnswer(
+              state,
+              { playerId: winner, questionId: live.id, optionId: live.snapshot.correctOptionId },
+              makeContext({ now: live.startedAt! + 1_000 }),
+            )
+          : questionDeadlinePassed(
+              state,
+              { questionId: live.id },
+              makeContext({ now: live.endsAt! + ANSWER_GRACE_MS }),
+            ),
+      );
+      const next = expectOk(
+        revealOver(closed.state, makeContext({ now: closed.state.nextQuestionAt! })),
+      );
+      state = next.state;
+      return [...closed.effects, ...next.effects];
+    };
+
+    for (const contender of contenders) play(contender);
+    expect(state.stage).toBe("shootoutIntro");
+    const intro = expectOk(shootoutIntroOver(state, makeContext({ now: state.nextQuestionAt! })));
+    state = intro.state;
+    effects.push(...intro.effects);
+
+    for (const winner of winners) effects.push(...play(winner));
+    return { state, effects };
+  }
+
+  function shootoutFinished(effects: Effect[]) {
+    for (const e of effects)
+      if (e.type === "broadcast" && e.event === "shootout:finished") return e.payload;
+    return undefined;
+  }
+  function gameFinished(effects: Effect[]) {
+    for (const e of effects)
+      if (e.type === "broadcast" && e.event === "game:finished") return e.payload;
+    return undefined;
+  }
+
+  it("lets the first contender to 2 points win, then sends the shootout result and the final results", () => {
+    const { state, effects } = playShootout(["p2", "p2"]);
+
+    expect(state).toMatchObject({ status: "finished", stage: "results", decidedBy: "shootout" });
+    expect(state.players.map((p) => p.shootoutStatus)).toEqual(["none", "winner", "contender"]);
+    expect(shootoutFinished(effects)).toEqual({
+      result: "won",
+      winnerIds: ["p2"],
+      points: { p2: 2, p3: 0 },
+      questionsPlayed: 2,
+      stateVersion: state.stateVersion - 1,
+    });
+    expect(gameFinished(effects)).toEqual({
+      endReason: "completed",
+      decidedBy: "shootout",
+      winnerIds: ["p2"],
+      // Main-game scores are unchanged by the shootout.
+      standings: [
+        { playerId: "p2", displayName: "Player 2", score: 1, status: "active" },
+        { playerId: "p3", displayName: "Player 3", score: 1, status: "active" },
+        { playerId: "p1", displayName: "Player 1", score: 0, status: "active" },
+      ],
+      shootout: { contenderIds: ["p2", "p3"], points: { p2: 2, p3: 0 }, questionsPlayed: 2 },
+      stateVersion: state.stateVersion,
+    });
+    // The shootout result comes just before the final results, and nothing after.
+    expect(effects.slice(-2).map((e) => ("event" in e ? e.event : e.type))).toEqual([
+      "shootout:finished",
+      "game:finished",
+    ]);
+  });
+
+  it("shows the reveal after the winning point, before any results", () => {
+    const { state, effects } = playShootout(["p2"]);
+    const live = state.questions[state.currentQuestionIndex]!;
+    const closed = expectOk(
+      submitAnswer(
+        state,
+        { playerId: "p2", questionId: live.id, optionId: live.snapshot.correctOptionId },
+        makeContext({ now: live.startedAt! + 1_000 }),
+      ),
+    );
+
+    expect(closed.state.stage).toBe("reveal");
+    expect(closed.effects.map((e) => ("event" in e ? e.event : e.type))).toEqual([
+      "answer:feedback",
+      "score:update",
+      "question:closed",
+      "setTimer",
+    ]);
+    expect(shootoutFinished([...effects, ...closed.effects])).toBeUndefined();
+  });
+
+  it("plays the guide's 4-way example: Kofi, nobody, Esi, Kofi → Kofi wins after 4", () => {
+    // p2 = Kofi, p4 = Esi, among contenders p2–p5.
+    const { effects } = playShootout(["p2", null, "p4", "p2"], {
+      contenders: ["p2", "p3", "p4", "p5"],
+      players: 5,
+    });
+    expect(shootoutFinished(effects)).toMatchObject({
+      result: "won",
+      winnerIds: ["p2"],
+      points: { p2: 2, p3: 0, p4: 1, p5: 0 },
+      questionsPlayed: 4,
+    });
+  });
+
+  it("awards nobody a point for a question nobody gets", () => {
+    const { state } = playShootout([null]);
+    expect(state.players.map((p) => p.shootoutPoints)).toEqual([0, 0, 0]);
+    expect(state.stage).toBe("question");
+  });
+
+  it("stops after 5 questions: the most points wins (the guide's 3-way example)", () => {
+    const { effects } = playShootout(["p1", null, null, null, null], {
+      contenders: ["p1", "p2", "p3"],
+      players: 4,
+    });
+    expect(shootoutFinished(effects)).toMatchObject({
+      result: "won",
+      winnerIds: ["p1"],
+      questionsPlayed: 5,
+    });
+    expect(gameFinished(effects)).toMatchObject({ decidedBy: "shootout", winnerIds: ["p1"] });
+  });
+
+  it("shares the win when the top is level after the last question", () => {
+    const { state, effects } = playShootout(["p2", "p3", null, null, null]);
+
+    expect(shootoutFinished(effects)).toMatchObject({ result: "shared", winnerIds: ["p2", "p3"] });
+    expect(gameFinished(effects)).toMatchObject({ decidedBy: "shared", winnerIds: ["p2", "p3"] });
+    expect(state.decidedBy).toBe("shared");
+  });
+
+  it("shares the win among everyone when nobody scores in the shootout", () => {
+    const { effects } = playShootout([null, null, null, null, null]);
+    expect(shootoutFinished(effects)).toMatchObject({ result: "shared", winnerIds: ["p2", "p3"] });
+  });
+
+  it("applies the limit rule sooner when fewer than 5 questions were reserved", () => {
+    const { effects } = playShootout(["p3", null], { reserve: 2 });
+    expect(shootoutFinished(effects)).toMatchObject({
+      result: "won",
+      winnerIds: ["p3"],
+      questionsPlayed: 2,
+    });
+  });
+
+  it("never tells the room anyone's shootout points before the shootout is over", () => {
+    const { effects } = playShootout(["p2", "p3", "p2"]);
+    const beforeResult = effects.slice(0, -2);
+    for (const effect of beforeResult) {
+      if (effect.type === "broadcast")
+        expect(JSON.stringify(effect.payload)).not.toMatch(/[Pp]oints/);
+    }
+  });
+
+  it("keeps the host's early end as the reason when a shootout follows it", () => {
+    let { state } = expectOk(
+      startGame(makeLobby(3), { playerId: "p1", questions: makeQuestions(12) }, makeContext()),
+    );
+    // Everyone is level on 0, so ending now starts a shootout among all three.
+    state = expectOk(endGame(state, { playerId: "p1" }, makeContext({ now: START + 1_000 }))).state;
+    state = expectOk(shootoutIntroOver(state, makeContext({ now: state.nextQuestionAt! }))).state;
+
+    let effects: Effect[] = [];
+    for (let i = 0; i < 2; i++) {
+      const live = state.questions[state.currentQuestionIndex]!;
+      state = expectOk(
+        submitAnswer(
+          state,
+          { playerId: "p3", questionId: live.id, optionId: live.snapshot.correctOptionId },
+          makeContext({ now: live.startedAt! + 1_000 }),
+        ),
+      ).state;
+      ({ state, effects } = expectOk(
+        revealOver(state, makeContext({ now: state.nextQuestionAt! })),
+      ));
+    }
+    expect(gameFinished(effects)).toMatchObject({ endReason: "hostEnded", decidedBy: "shootout" });
+  });
+});

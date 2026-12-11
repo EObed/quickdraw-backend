@@ -427,11 +427,10 @@ export function revealOver(current: RoomState, ctx: EngineContext): EngineResult
     };
   }
 
-  // TODO (Phase 3.5): moving through the shootout questions.
-  if (current.phase !== "main") return { ok: true, state: current, effects: [] };
-
   const nextIndex = current.currentQuestionIndex + 1;
   const state = structuredClone(current);
+  if (state.phase === "shootout") return { ok: true, state, effects: continueShootout(state, ctx) };
+
   const effects =
     state.questions[nextIndex]?.phase === "main"
       ? activateQuestion(state, nextIndex, ctx)
@@ -444,13 +443,20 @@ export function revealOver(current: RoomState, ctx: EngineContext): EngineResult
 // Starts the tie-break among the players level at the top. Everyone sees who is tied and the rules
 // during a short intro, then the first reserved question goes live. Main-game scores don't change.
 // Changes `state` in place; callers pass their own copy.
-function startShootout(state: RoomState, contenders: PlayerState[], ctx: EngineContext): Effect[] {
+function startShootout(
+  state: RoomState,
+  contenders: PlayerState[],
+  endReason: RoomEndReason,
+  ctx: EngineContext,
+): Effect[] {
   const contenderIds = contenders.map((player) => player.id);
   for (const player of state.players) {
     if (contenderIds.includes(player.id)) player.shootoutStatus = "contender";
   }
 
   const firstQuestionAt = ctx.now + SHOOTOUT_INTRO_MS;
+  // Why the main game ended (completed, or the host ended it early), kept for the final results.
+  state.endReason = endReason;
   state.phase = "shootout";
   state.stage = "shootoutIntro";
   // Reused for the intro, so a restart can wait out the rest of it (G10).
@@ -494,6 +500,63 @@ export function shootoutIntroOver(current: RoomState, ctx: EngineContext): Engin
   return { ok: true, state, effects: activateQuestion(state, first, ctx) };
 }
 
+// After a shootout question's reveal (decided 2026-12-11: the reveal is shown even after the winning
+// point): a contender with 2 points wins; otherwise the next reserved question; and when there are
+// none left, the limit rule decides. Changes `state` in place; callers pass their own copy.
+function continueShootout(state: RoomState, ctx: EngineContext): Effect[] {
+  const contenders = state.players.filter((p) => p.shootoutStatus === "contender");
+  const champion = contenders.find((p) => p.shootoutPoints >= SHOOTOUT_WINS_NEEDED);
+  if (champion) return finishShootout(state, [champion], ctx);
+
+  const nextIndex = state.currentQuestionIndex + 1;
+  if (state.questions[nextIndex]?.phase === "shootout")
+    return activateQuestion(state, nextIndex, ctx);
+
+  // Limit rule: no questions left, so the most shootout points wins; a level top shares the win.
+  const topPoints = Math.max(...contenders.map((p) => p.shootoutPoints));
+  return finishShootout(
+    state,
+    contenders.filter((p) => p.shootoutPoints === topPoints),
+    ctx,
+  );
+}
+
+// Announces the shootout result, then the final results. One winner is "won"; several is "shared".
+// Changes `state` in place; callers pass their own copy.
+function finishShootout(state: RoomState, winners: PlayerState[], ctx: EngineContext): Effect[] {
+  const winnerIds = winners.map((p) => p.id);
+  for (const player of state.players) {
+    if (winnerIds.includes(player.id)) player.shootoutStatus = "winner";
+  }
+
+  // Everyone who was in the shootout, including anyone who dropped out, with their final points.
+  const contenderIds = state.players.filter((p) => p.shootoutStatus !== "none").map((p) => p.id);
+  const points = Object.fromEntries(
+    state.players.filter((p) => contenderIds.includes(p.id)).map((p) => [p.id, p.shootoutPoints]),
+  );
+  const questionsPlayed = state.questions.filter(
+    (q) => q.phase === "shootout" && q.status !== "pending",
+  ).length;
+  const result = winners.length === 1 ? "won" : "shared";
+
+  return [
+    broadcast("shootout:finished", {
+      result,
+      winnerIds,
+      points,
+      questionsPlayed,
+      stateVersion: nextVersion(state),
+    }),
+    ...finishRoom(state, ctx, {
+      // Why the main game ended, recorded when the shootout started.
+      endReason: state.endReason ?? "completed",
+      decidedBy: result === "won" ? "shootout" : "shared",
+      winnerIds,
+      shootout: { contenderIds, points, questionsPlayed },
+    }),
+  ];
+}
+
 // ─── Finish (§7 step 10, §24.2) ──────────────────────────────────────
 
 // Ranks the main game. A single top scorer wins. Two or more level at the top (even on 0 points,
@@ -504,12 +567,26 @@ function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineC
   const topScore = Math.max(...active.map((player) => player.score));
   const leaders = active.filter((player) => player.score === topScore);
 
-  if (leaders.length > 1) return startShootout(state, leaders, ctx);
+  if (leaders.length > 1) return startShootout(state, leaders, endReason, ctx);
+  return finishRoom(state, ctx, {
+    endReason,
+    decidedBy: "score",
+    winnerIds: leaders.map((player) => player.id),
+    shootout: null,
+  });
+}
 
+// Ends the game and sends the results: the only message with everyone's scores (§24.1).
+// Changes `state` in place; callers pass their own copy.
+function finishRoom(
+  state: RoomState,
+  ctx: EngineContext,
+  result: Omit<RoomEvents["game:finished"], "standings" | "stateVersion">,
+): Effect[] {
   state.status = "finished";
   state.stage = "results";
-  state.endReason = endReason;
-  state.decidedBy = "score";
+  state.endReason = result.endReason;
+  state.decidedBy = result.decidedBy;
   state.nextQuestionAt = null;
   state.endedAt = ctx.now;
   state.lastActivityAt = ctx.now;
@@ -520,17 +597,7 @@ function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineC
     .sort((a, b) => b.score - a.score || a.joinOrder - b.joinOrder)
     .map(({ id, displayName, score, status }) => ({ playerId: id, displayName, score, status }));
 
-  return [
-    // The only message with everyone's scores (§24.1).
-    broadcast("game:finished", {
-      endReason,
-      decidedBy: "score",
-      winnerIds: leaders.map((player) => player.id),
-      standings,
-      shootout: null,
-      stateVersion: nextVersion(state),
-    }),
-  ];
+  return [broadcast("game:finished", { ...result, standings, stateVersion: nextVersion(state) })];
 }
 
 // ─── Ending early (§7 step 10, G9) ───────────────────────────────────
