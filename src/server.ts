@@ -1,3 +1,5 @@
+// Error tracking starts first, so failures during startup are caught too.
+import { startErrorTracking } from "./instrument.js";
 import { createServer } from "node:http";
 import { app } from "./app.js";
 import { env } from "./config/env.js";
@@ -5,6 +7,9 @@ import { liveGames, setDelivery } from "./modules/game-store/live-games.js";
 import { socketTickets } from "./modules/players/socket-tickets.js";
 import { createSocketServer } from "./sockets/socket-server.js";
 import { logger } from "./utils/logger.js";
+
+const tracking = startErrorTracking();
+logger.info(`error tracking ${tracking ? "on (Sentry)" : "off (no SENTRY_DSN)"}`);
 
 const httpServer = createServer(app);
 

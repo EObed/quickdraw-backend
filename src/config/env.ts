@@ -11,6 +11,8 @@ const baseSchema = z.object({
   // Shared with the Next.js server, which calls this API for its players. With it, the API trusts the
   // player IP that server forwards, so rate limits count each player instead of the Next.js server.
   FRONTEND_PROXY_SECRET: z.string().min(32).optional(),
+  // Sentry project DSN. Without it, errors are only logged (decided 2026-12-12).
+  SENTRY_DSN: z.url().optional(),
 });
 
 // Production must be set up safely, or the server refuses to start (security review, 2026-12-12):

@@ -22,6 +22,7 @@ pnpm dev               # http://localhost:4000/api/health
 | `pnpm db:migrate`                            | Create/apply a migration (`prisma migrate dev`)                                               |
 | `pnpm db:studio`                             | Browse the database                                                                           |
 | `pnpm bots [--bots N] [--tie]`               | Bots play a game against a running server (`--tie`: the host ends at 0–0, so a shootout runs) |
+| `pnpm sentry:test`                           | Sends one test error to Sentry (needs `SENTRY_DSN`)                                           |
 
 ## Layout (guide §4)
 
@@ -171,6 +172,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 | Error contract (G18)                                                      | ✅ One envelope everywhere; no internals in replies.                                                                      |
 | Server stays up when a handler fails                                      | ✅ Fixed in the review: socket handlers are guarded and game actions turn unexpected errors into `internalError`.         |
 | Production setup                                                          | ✅ Fixed in the review: the server won't start in production without `FRONTEND_PROXY_SECRET` and an https frontend.       |
+| Error tracking (G28)                                                      | ✅ Sentry when `SENTRY_DSN` is set: logged errors only, with allow-listed ids; no headers, cookies, bodies or user data.  |
 | Dependencies                                                              | ✅ `pnpm audit`: no known vulnerabilities (2026-12-12).                                                                   |
 | Accepted                                                                  | Socket handshake attempts aren't rate-limited (a bad ticket costs one in-memory hash). HTTPS comes from Render (Phase 8). |
 
