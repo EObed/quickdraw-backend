@@ -1,0 +1,5 @@
+{
+  // What `pnpm build` compiles into dist/: the app and its scripts, without tests or test helpers.
+  "extends": "./tsconfig.json",
+  "exclude": ["src/**/*.test.ts", "src/test/**", "src/modules/games/engine-test-helpers.ts"]
+}

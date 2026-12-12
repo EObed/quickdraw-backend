@@ -3,8 +3,25 @@ on: [push, pull_request]
 jobs:
   check:
     runs-on: ubuntu-latest
+    # A throwaway Postgres for the integration tests, matching the local Podman container.
+    # The test setup creates the quickdraw_test database in it (src/test/test-env.ts).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        # Wait until Postgres accepts connections before the steps start.
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      # Uses the pnpm version in package.json's packageManager field.
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -13,3 +30,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm questions:check
+      - run: pnpm test

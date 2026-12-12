@@ -1,4 +1,4 @@
-// Define your models here (see guide §5 and G24), then run `pnpm db:migrate`.
+// Database schema (guide §5, G24, §24.2). After changing it, run `pnpm db:migrate`.
 
 generator client {
   provider = "prisma-client"
@@ -7,4 +7,225 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ─── Question content ────────────────────────────────────────────────
+
+enum Difficulty {
+  easy
+  medium
+  hard
+}
+
+enum QuestionType {
+  multipleChoice
+}
+
+model Category {
+  id          String     @id @default(uuid()) @db.Uuid
+  name        String     @unique
+  description String
+  questions   Question[]
+  rooms       GameRoom[]
+}
+
+model Question {
+  id          String           @id @default(uuid()) @db.Uuid
+  categoryId  String           @db.Uuid
+  category    Category         @relation(fields: [categoryId], references: [id])
+  // Stable key from the seed files, so re-running the seed updates instead of duplicating (G6).
+  seedKey     String           @unique
+  text        String
+  difficulty  Difficulty
+  type        QuestionType     @default(multipleChoice)
+  explanation String
+  isActive    Boolean          @default(true)
+  options     QuestionOption[]
+  usedIn      GameQuestion[]
+
+  @@index([categoryId, isActive])
+}
+
+model QuestionOption {
+  id         String   @id @default(uuid()) @db.Uuid
+  questionId String   @db.Uuid
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+  isCorrect  Boolean
+
+  @@index([questionId])
+}
+
+// ─── Rooms and players ───────────────────────────────────────────────
+
+enum RoomStatus {
+  waiting
+  inProgress
+  finished
+  closed
+}
+
+enum RoomEndReason {
+  completed
+  hostEnded
+  abandoned
+  serverRestart
+}
+
+enum GamePhase {
+  main
+  shootout
+}
+
+enum DecidedBy {
+  score
+  shootout
+  shared
+}
+
+enum PlayerStatus {
+  active
+  left
+}
+
+enum PlayerRole {
+  player
+  spectator
+}
+
+enum ConnectionStatus {
+  connected
+  disconnected
+}
+
+enum ShootoutStatus {
+  none
+  contender
+  out
+  winner
+}
+
+model GameRoom {
+  id           String         @id @default(uuid()) @db.Uuid
+  code         String         @unique
+  // The host is stored here and as GamePlayer.isHost; the engine updates both together (G3).
+  hostPlayerId String?        @unique @db.Uuid
+  hostPlayer   GamePlayer?    @relation("RoomHost", fields: [hostPlayerId], references: [id], onDelete: SetNull)
+  players      GamePlayer[]   @relation("RoomPlayers")
+  questions    GameQuestion[]
+  status       RoomStatus     @default(waiting)
+  phase        GamePhase      @default(main)
+  endReason    RoomEndReason?
+  decidedBy    DecidedBy?
+
+  // Settings. categoryId null = Mixed Bag.
+  categoryId          String?   @db.Uuid
+  category            Category? @relation(fields: [categoryId], references: [id])
+  questionCount       Int       @default(10)
+  questionDurationSec Int       @default(20)
+  revealDurationSec   Int       @default(4)
+  maxPlayers          Int       @default(12)
+
+  // Progress
+  currentQuestionIndex Int       @default(0)
+  nextQuestionAt       DateTime?
+  stateVersion         Int       @default(0)
+
+  lastActivityAt DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  startedAt      DateTime?
+  endedAt        DateTime?
+
+  @@index([status, lastActivityAt])
+}
+
+model GamePlayer {
+  id               String             @id @default(uuid()) @db.Uuid
+  roomId           String             @db.Uuid
+  room             GameRoom           @relation("RoomPlayers", fields: [roomId], references: [id], onDelete: Cascade)
+  hostOf           GameRoom?          @relation("RoomHost")
+  submissions      AnswerSubmission[]
+  questionsWon     GameQuestion[]     @relation("QuestionWinner")
+  displayName      String
+  // Lower-cased and trimmed, so "Ama" and "ama " clash (G2).
+  normalizedName   String
+  // HMAC of the guest token; the raw token is never stored (G14).
+  tokenHash        String             @unique
+  isHost           Boolean            @default(false)
+  // "spectator": a host who runs the game (e.g. on a big screen) but never answers or scores.
+  role             PlayerRole         @default(player)
+  joinOrder        Int
+  score            Int                @default(0)
+  status           PlayerStatus       @default(active)
+  connectionStatus ConnectionStatus   @default(connected)
+  shootoutStatus   ShootoutStatus     @default(none)
+  shootoutPoints   Int                @default(0)
+  joinedAt         DateTime           @default(now())
+  lastSeenAt       DateTime           @default(now())
+
+  // Also serves lookups by roomId, so no separate roomId index is needed.
+  @@unique([roomId, normalizedName])
+}
+
+// ─── Gameplay ────────────────────────────────────────────────────────
+
+enum GameQuestionStatus {
+  pending
+  active
+  answered
+  unanswered
+}
+
+enum QuestionEndReason {
+  correctAnswer
+  timeout
+  allLockedOut
+  gameEnded
+}
+
+enum AnswerStatus {
+  correct
+  wrong
+}
+
+model GameQuestion {
+  id               String             @id @default(uuid()) @db.Uuid
+  roomId           String             @db.Uuid
+  room             GameRoom           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  // The source question; the snapshot keeps the game intact if it is deleted.
+  questionId       String?            @db.Uuid
+  question         Question?          @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  position         Int
+  phase            GamePhase          @default(main)
+  // 1–5 during a shootout, otherwise null (§24.2).
+  shootoutQuestion Int?
+  status           GameQuestionStatus @default(pending)
+  endReason        QuestionEndReason?
+  // Shuffled options with opaque ids a–d and the correctOptionId. Server only (G7).
+  snapshot         Json
+  winnerPlayerId   String?            @db.Uuid
+  winner           GamePlayer?        @relation("QuestionWinner", fields: [winnerPlayerId], references: [id], onDelete: SetNull)
+  startedAt        DateTime?
+  endsAt           DateTime?
+  endedAt          DateTime?
+  submissions      AnswerSubmission[]
+
+  @@unique([roomId, position])
+}
+
+model AnswerSubmission {
+  id               String       @id @default(uuid()) @db.Uuid
+  gameQuestionId   String       @db.Uuid
+  gameQuestion     GameQuestion @relation(fields: [gameQuestionId], references: [id], onDelete: Cascade)
+  playerId         String       @db.Uuid
+  player           GamePlayer   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  // Opaque option id a–d from the snapshot.
+  selectedOptionId String
+  status           AnswerStatus
+  receivedAt       DateTime     @default(now())
+  responseTimeMs   Int
+
+  // One attempt per player per question (G9). Also serves lookups by gameQuestionId.
+  @@unique([gameQuestionId, playerId])
+  @@index([playerId])
 }

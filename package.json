@@ -4,23 +4,33 @@
   "description": "QuickDraw multiplayer trivia game - API and Socket.IO server",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:seed": "tsx src/scripts/seed.ts",
     "db:studio": "prisma studio",
+    "questions:check": "tsx src/scripts/check-questions.ts",
+    "bots": "tsx src/scripts/bots.ts",
+    "sentry:test": "tsx src/scripts/sentry-test.ts",
+    "load": "tsx --expose-gc src/scripts/load-test.ts",
     "postinstall": "prisma generate"
   },
   "author": "Obed",
   "license": "UNLICENSED",
+  "packageManager": "pnpm@11.29.0",
+  "engines": {
+    "node": "24.x"
+  },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "^11.1.2",
+      "version": "11.29.0",
       "onFail": "download"
     }
   },
@@ -28,6 +38,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@sentry/node": "11.19.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
@@ -43,10 +54,12 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "pino-pretty": "^13.2.0",
     "prettier": "^3.10.2",
     "prisma": "7.10.1",
+    "socket.io-client": "~4.8.4",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
