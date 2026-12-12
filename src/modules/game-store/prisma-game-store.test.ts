@@ -38,7 +38,7 @@ async function makeGame() {
   const lobby = await makeLobby();
   await prisma.gameRoom.update({
     where: { id: lobby.roomId },
-    data: { status: "inProgress", questionCount: 3, startedAt: T0 },
+    data: { status: "inProgress", questionCount: 3, currentQuestionIndex: 0, startedAt: T0 },
   });
   const ids: string[] = [];
   for (let position = 1; position <= 5; position++) {
@@ -88,7 +88,8 @@ describe("PrismaGameStore.load", () => {
       nextQuestionAt: null,
       endReason: null,
       decidedBy: null,
-      stateVersion: 0,
+      // Kofi joining was a live change.
+      stateVersion: 1,
       startedAt: null,
       endedAt: null,
     });

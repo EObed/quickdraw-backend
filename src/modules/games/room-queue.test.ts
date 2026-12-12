@@ -114,3 +114,30 @@ describe("RoomQueue", () => {
     });
   });
 });
+
+describe("RoomQueue.idle", () => {
+  it("waits for every room's tasks, including ones added while waiting", async () => {
+    const queue = new RoomQueue();
+    const done: string[] = [];
+    void queue.run("a", async () => {
+      await Promise.resolve();
+      done.push("a1");
+      // Added while idle() is already waiting.
+      void queue.run("b", async () => {
+        await Promise.resolve();
+        done.push("b1");
+      });
+    });
+
+    await queue.idle();
+
+    expect(done).toEqual(["a1", "b1"]);
+    expect(queue.busyRooms).toBe(0);
+  });
+
+  it("resolves straight away when nothing is queued, even after a task failed", async () => {
+    const queue = new RoomQueue();
+    await queue.run("a", () => Promise.reject(new Error("boom"))).catch(() => undefined);
+    await expect(queue.idle()).resolves.toBeUndefined();
+  });
+});

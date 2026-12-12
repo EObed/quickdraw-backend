@@ -4,14 +4,15 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../../db/prisma.js";
-import { createRoomBodySchema } from "../../shared/rooms.js";
+import { createRoomBodySchema, joinRoomBodySchema } from "../../shared/rooms.js";
 import { resetGameData } from "../../test/helpers.js";
 import { AppError } from "../../utils/app-error.js";
 import { ANSWER_GRACE_MS, questionDeadlinePassed, submitAnswer } from "../games/game.engine.js";
 import { GameManager } from "../games/game.manager.js";
 import type { BroadcastEffect, EngineContext, SendEffect } from "../games/game.types.js";
 import { pickRandomQuestions } from "../questions/questions.service.js";
-import { createRoom } from "../rooms/rooms.service.js";
+import { createRoom, joinRoom } from "../rooms/rooms.service.js";
+import { liveGames } from "./live-games.js";
 import { PrismaGameStore } from "./prisma-game-store.js";
 
 const RUNS = 50;
@@ -237,6 +238,50 @@ describe("a correct answer at the exact moment the time runs out", () => {
         expect(db.totalScore).toBe(answerWon ? 1 : 0);
         expect(db.answers).toBe(answerWon ? 1 : 0);
       }
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a player joining at the moment the host starts", () => {
+  it(
+    "either joins the game or is refused, and memory and the database always agree",
+    async () => {
+      const outcomes = new Set<string>();
+      for (let run = 0; run < RUNS; run++) {
+        await resetGameData();
+        const ama = await createRoom(createRoomBodySchema.parse({ displayName: "Ama" }));
+        await joinRoom(ama.roomCode, joinRoomBodySchema.parse({ displayName: "Kofi" }));
+        const { id: roomId } = await prisma.gameRoom.findUniqueOrThrow({
+          where: { code: ama.roomCode },
+        });
+        const questions = await pickRandomQuestions({ categoryId: null, limit: 15 });
+        const start = () =>
+          liveGames.dispatch(roomId, { type: "startGame", playerId: ama.playerId, questions });
+        const join = () => joinRoom(ama.roomCode, joinRoomBodySchema.parse({ displayName: "Esi" }));
+
+        // Even runs send both at once (the start gets into the queue first, because the join looks
+        // the room up before queueing). Odd runs give the join a 10 ms head start, so it gets in first.
+        const joining = join();
+        if (run % 2 === 1) await new Promise((resolve) => setTimeout(resolve, 10));
+        const [joined, started] = await Promise.allSettled([joining, start()]);
+
+        expect(started).toMatchObject({ status: "fulfilled", value: { ok: true } });
+        const live = liveGames.getRoom(roomId)!;
+        const rows = await prisma.gamePlayer.findMany({ where: { roomId } });
+        // Nobody is in the database without being in the live game, or the other way round.
+        expect(rows.map((r) => r.id).sort()).toEqual(live.players.map((p) => p.id).sort());
+        if (joined.status === "fulfilled") {
+          expect(live.players).toHaveLength(3);
+          outcomes.add("joined");
+        } else {
+          expect(joined.reason).toMatchObject({ code: "gameAlreadyStarted" });
+          expect(live.players).toHaveLength(2);
+          outcomes.add("refused");
+        }
+      }
+      // Both orders really happened.
+      expect([...outcomes].sort()).toEqual(["joined", "refused"]);
     },
     TIMEOUT_MS,
   );

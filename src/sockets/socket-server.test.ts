@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../db/prisma.js";
+import { liveGames, setDelivery } from "../modules/game-store/live-games.js";
 import { SocketTicketStore, TICKET_LIFETIME_MS } from "../modules/players/socket-tickets.js";
 import { createRoom, joinRoom } from "../modules/rooms/rooms.service.js";
 import { createRoomBodySchema, joinRoomBodySchema } from "../shared/rooms.js";
@@ -26,7 +27,10 @@ beforeEach(async () => {
   // A ticket store whose clock the test can move.
   tickets = new SocketTicketStore(() => now);
   httpServer = createServer();
-  io = createSocketServer(httpServer, { tickets });
+  const sockets = createSocketServer(httpServer, { tickets });
+  io = sockets.io;
+  // The app's one GameManager sends its messages through this server.
+  setDelivery(sockets.deliver);
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   url = `http://localhost:${(httpServer.address() as AddressInfo).port}`;
 });
@@ -34,6 +38,8 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const client of clients.splice(0)) client.disconnect();
   await io.close();
+  // Closing marks the players disconnected; let that finish before the next test wipes the database.
+  await liveGames.idle();
 });
 
 // Connects with this handshake auth. Resolves with the socket once in, or rejects with the server's
@@ -56,7 +62,8 @@ function connect(auth: object): Promise<ClientSocket> {
 async function lobby() {
   const ama = await createRoom(createRoomBodySchema.parse({ displayName: "Ama" }));
   const kofi = await joinRoom(ama.roomCode, joinRoomBodySchema.parse({ displayName: "Kofi" }));
-  return { ama, kofi, roomCode: ama.roomCode };
+  const { id: roomId } = await prisma.gameRoom.findUniqueOrThrow({ where: { code: ama.roomCode } });
+  return { ama, kofi, roomCode: ama.roomCode, roomId };
 }
 
 const ticketFor = (player: { playerId: string; roomCode: string }) =>
@@ -165,5 +172,82 @@ describe("one socket per player (G15)", () => {
     const replaced = new Promise<void>((resolve) => secondTab.on("session:replaced", resolve));
     await connect({ ticket: ticketFor(ama) });
     await replaced;
+  });
+});
+
+describe("lobby presence (5.2)", () => {
+  // Everything a client receives, in order.
+  function recorder(client: ClientSocket) {
+    const received: { event: string; payload: unknown }[] = [];
+    client.onAny((event: string, payload: unknown) => received.push({ event, payload }));
+    return received;
+  }
+  const next = (client: ClientSocket, event: string) =>
+    new Promise<Record<string, unknown>>((resolve) => client.once(event, resolve));
+  const join = (client: ClientSocket) => client.emitWithAck("room:join");
+
+  it("replies to room:join with the room state, and joins the room's channel", async () => {
+    const { ama, kofi, roomCode } = await lobby();
+    const client = await connect({ ticket: ticketFor(ama) });
+
+    const reply = await join(client);
+
+    expect(reply.ok).toBe(true);
+    expect(reply.data).toMatchObject({
+      roomCode,
+      stage: "lobby",
+      me: { playerId: ama.playerId, score: 0 },
+    });
+    expect(reply.data.players.map((p: { id: string }) => p.id)).toEqual([
+      ama.playerId,
+      kofi.playerId,
+    ]);
+    const [socket] = await io.fetchSockets();
+    expect(socket?.rooms.has(`room:${roomCode}`)).toBe(true);
+  });
+
+  it("two players see each other join, drop and come back", async () => {
+    const { ama, kofi, roomCode } = await lobby();
+    const amaClient = await connect({ ticket: ticketFor(ama) });
+    await join(amaClient);
+
+    // Esi joins over REST: Ama sees her arrive.
+    const joined = next(amaClient, "room:playerJoined");
+    const esi = await joinRoom(roomCode, joinRoomBodySchema.parse({ displayName: "Esi" }));
+    expect(await joined).toMatchObject({ playerId: esi.playerId, displayName: "Esi" });
+
+    // Kofi connects, then his connection drops.
+    const kofiClient = await connect({ ticket: ticketFor(kofi) });
+    await join(kofiClient);
+    const dropped = next(amaClient, "room:playerDisconnected");
+    kofiClient.disconnect();
+    expect(await dropped).toMatchObject({ playerId: kofi.playerId });
+
+    // He comes back with a new ticket.
+    const back = next(amaClient, "room:playerReconnected");
+    const kofiAgain = await connect({ ticket: ticketFor(kofi) });
+    const reply = await join(kofiAgain);
+    expect(await back).toMatchObject({ playerId: kofi.playerId });
+    const kofiSeen = reply.data.players.find((p: { id: string }) => p.id === kofi.playerId);
+    expect(kofiSeen.connection).toBe("connected");
+  });
+
+  it("doesn't count a tab replaced by a newer one as a drop", async () => {
+    const { ama, kofi, roomId } = await lobby();
+    const amaClient = await connect({ ticket: ticketFor(ama) });
+    await join(amaClient);
+    const amaReceived = recorder(amaClient);
+    const firstTab = await connect({ ticket: ticketFor(kofi) });
+    await join(firstTab);
+    const gone = new Promise((resolve) => firstTab.on("disconnect", resolve));
+
+    const secondTab = await connect({ ticket: ticketFor(kofi) });
+    await join(secondTab);
+    await gone;
+    await liveGames.idle();
+
+    expect(amaReceived.map((m) => m.event)).not.toContain("room:playerDisconnected");
+    const kofiNow = liveGames.getRoom(roomId)!.players.find((p) => p.id === kofi.playerId);
+    expect(kofiNow?.connection).toBe("connected");
   });
 });

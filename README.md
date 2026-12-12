@@ -127,6 +127,8 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Every client event ends with an acknowledgement: `{ ok: true, data }` or `{ ok: false, code, message }`.
 - `room:join` sends nothing: the socket's ticket already says which player and room it is for.
 - The full room state comes back in the `room:join` acknowledgement, and the server can also push it at any time as a `room:state` event.
+- A player counts as connected from `room:join`, and as disconnected when their live socket drops. A tab replaced by a newer one doesn't count as a drop.
+- Joining a lobby over REST runs in the room's queue, so a join and the host's start can never overlap: a player is either in the game or turned away with `gameAlreadyStarted`.
 - The room state (`RoomStateData`) lists players without scores and only the player's own score, lock-out and shootout points. It holds the live question during a question, the last `question:closed` during a reveal (so a refresh shows the banner and leaks nothing, §24.1), the shootout's contenders once it starts, and the results once the game is over.
 
 ### Room codes (G12)

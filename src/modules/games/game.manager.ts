@@ -95,39 +95,65 @@ export class GameManager {
   // engine or the save says no, nothing changes and the caller gets the error (Phase 5 sends it back
   // as the acknowledgement, G18).
   dispatch(roomId: string, action: EngineAction): Promise<EngineResult> {
+    return this.queue.run(roomId, () => this.run(roomId, action));
+  }
+
+  // A new player joins a lobby (G2), in the room's queue so a join and a start can never overlap
+  // (decided 2026-12-12). The live state must still be a lobby; then `savePlayer` writes them to the
+  // database (with its own lobby checks, throwing an AppError such as roomFull or nameTaken), and
+  // the engine adds them and tells everyone.
+  join(
+    roomId: string,
+    savePlayer: () => Promise<{ id: string; displayName: string; joinOrder: number }>,
+  ): Promise<EngineResult> {
     return this.queue.run(roomId, async (): Promise<EngineResult> => {
-      const state = this.rooms.get(roomId) ?? (await this.store.load(roomId));
+      const state = await this.load(roomId);
       if (!state) return { ok: false, code: "roomNotFound" };
-      this.rooms.set(roomId, state);
-
-      const result = this.apply(state, action, this.context());
-      if (!result.ok) return result;
-
-      // Engine functions that change nothing return the same state object: nothing to save.
-      if (result.state !== state) {
-        try {
-          await this.store.save(state, result.state);
-        } catch (error) {
-          // The stored room is ahead of this copy, so drop it and load it fresh next time.
-          this.rooms.delete(roomId);
-          if (error instanceof AppError) return { ok: false, code: error.code };
-          logger.error({ err: error, roomId, action: action.type }, "saving a game change failed");
-          return { ok: false, code: "internalError" };
-        }
-      }
-
-      this.rooms.set(roomId, result.state);
-      for (const effect of result.effects) {
-        if (effect.type === "setTimer") this.setTimer(roomId, effect.at, effect.timer);
-        else if (effect.type === "clearTimer") this.clearTimer(roomId, effect.slot);
-        else this.deliver(roomId, effect);
-      }
-      // A finished or closed room needs no more timers.
-      if (result.state.status === "finished" || result.state.status === "closed") {
-        this.clearAllTimers(roomId);
-      }
-      return result;
+      if (state.status !== "waiting") return { ok: false, code: "gameAlreadyStarted" };
+      const player = await savePlayer();
+      return this.run(roomId, { type: "playerJoined", player });
     });
+  }
+
+  // The room's live state, loaded from the store the first time.
+  private async load(roomId: string): Promise<RoomState | null> {
+    const state = this.rooms.get(roomId) ?? (await this.store.load(roomId));
+    if (state) this.rooms.set(roomId, state);
+    return state;
+  }
+
+  // Applies one action, saves the change and carries out the effects. Runs inside the room's queue.
+  private async run(roomId: string, action: EngineAction): Promise<EngineResult> {
+    const state = await this.load(roomId);
+    if (!state) return { ok: false, code: "roomNotFound" };
+
+    const result = this.apply(state, action, this.context());
+    if (!result.ok) return result;
+
+    // Engine functions that change nothing return the same state object: nothing to save.
+    if (result.state !== state) {
+      try {
+        await this.store.save(state, result.state);
+      } catch (error) {
+        // The stored room is ahead of this copy, so drop it and load it fresh next time.
+        this.rooms.delete(roomId);
+        if (error instanceof AppError) return { ok: false, code: error.code };
+        logger.error({ err: error, roomId, action: action.type }, "saving a game change failed");
+        return { ok: false, code: "internalError" };
+      }
+    }
+
+    this.rooms.set(roomId, result.state);
+    for (const effect of result.effects) {
+      if (effect.type === "setTimer") this.setTimer(roomId, effect.at, effect.timer);
+      else if (effect.type === "clearTimer") this.clearTimer(roomId, effect.slot);
+      else this.deliver(roomId, effect);
+    }
+    // A finished or closed room needs no more timers.
+    if (result.state.status === "finished" || result.state.status === "closed") {
+      this.clearAllTimers(roomId);
+    }
+    return result;
   }
 
   // Takes back every game that was running when the server stopped (G10). Run it once at boot,
@@ -200,6 +226,11 @@ export class GameManager {
     for (const roomId of this.timers.keys()) this.clearAllTimers(roomId);
     clearInterval(this.cleanupTimer);
     this.cleanupTimer = undefined;
+  }
+
+  // Resolves once every queued action has finished, e.g. before shutting down or between tests.
+  idle(): Promise<void> {
+    return this.queue.idle();
   }
 
   // How many timers are waiting, across all rooms. For tests and monitoring.

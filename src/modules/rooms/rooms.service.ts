@@ -13,6 +13,7 @@ import {
 } from "../../shared/rooms.js";
 import { AppError } from "../../utils/app-error.js";
 import { createGuestToken } from "../players/player-token.js";
+import { liveGames } from "../game-store/live-games.js";
 import { socketTickets } from "../players/socket-tickets.js";
 import { generateRoomCode } from "./room-code.js";
 
@@ -102,47 +103,58 @@ export async function joinRoom(
   body: z.output<typeof joinRoomBodySchema>,
 ): Promise<PlayerSessionData> {
   const { token, tokenHash } = createGuestToken();
+  const target = await prisma.gameRoom.findUnique({ where: { code }, select: { id: true } });
+  if (!target) throw new AppError("roomNotFound");
 
-  try {
-    const playerId = await prisma.$transaction(async (tx) => {
-      // FOR UPDATE locks the room row until this transaction ends, so two people joining at the
-      // same moment wait in line. Without it both could take the last seat or the same joinOrder.
-      const [room] = await tx.$queryRaw<{ id: string; status: RoomStatus; maxPlayers: number }[]>`
-        SELECT id, status, "maxPlayers" FROM "GameRoom" WHERE code = ${code} FOR UPDATE
-      `;
-      if (!room) throw new AppError("roomNotFound");
-      if (room.status !== RoomStatus.waiting) throw new AppError("gameAlreadyStarted");
+  // In the room's queue, so the live game sees the new player and a start can't slip in between
+  // (decided 2026-12-12). The checks below stay as the database's own guard.
+  const savePlayer = async () => {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        // FOR UPDATE locks the room row until this transaction ends, so two people joining at the
+        // same moment wait in line. Without it both could take the last seat or the same joinOrder.
+        const [room] = await tx.$queryRaw<{ id: string; status: RoomStatus; maxPlayers: number }[]>`
+          SELECT id, status, "maxPlayers" FROM "GameRoom" WHERE code = ${code} FOR UPDATE
+        `;
+        if (!room) throw new AppError("roomNotFound");
+        if (room.status !== RoomStatus.waiting) throw new AppError("gameAlreadyStarted");
 
-      // A spectating host doesn't take a player seat, but still has a join order.
-      const [seatsTaken, players] = await Promise.all([
-        tx.gamePlayer.count({ where: { roomId: room.id, role: PlayerRole.player } }),
-        tx.gamePlayer.aggregate({ where: { roomId: room.id }, _max: { joinOrder: true } }),
-      ]);
-      if (seatsTaken >= room.maxPlayers) throw new AppError("roomFull");
+        // A spectating host doesn't take a player seat, but still has a join order.
+        const [seatsTaken, players] = await Promise.all([
+          tx.gamePlayer.count({ where: { roomId: room.id, role: PlayerRole.player } }),
+          tx.gamePlayer.aggregate({ where: { roomId: room.id }, _max: { joinOrder: true } }),
+        ]);
+        if (seatsTaken >= room.maxPlayers) throw new AppError("roomFull");
 
-      const player = await tx.gamePlayer.create({
-        data: {
-          roomId: room.id,
-          displayName: body.displayName,
-          normalizedName: normalizeName(body.displayName),
-          tokenHash,
-          joinOrder: (players._max.joinOrder ?? 0) + 1,
-        },
-        select: { id: true },
+        return tx.gamePlayer.create({
+          data: {
+            roomId: room.id,
+            displayName: body.displayName,
+            normalizedName: normalizeName(body.displayName),
+            tokenHash,
+            joinOrder: (players._max.joinOrder ?? 0) + 1,
+          },
+          select: { id: true, displayName: true, joinOrder: true },
+        });
       });
-      return player.id;
-    });
-    return { roomCode: code, playerId, token };
-  } catch (err) {
-    // Unique (roomId, normalizedName): someone in this room already has that name, ignoring case.
-    // (tokenHash is also unique, but 32 random bytes never repeat in practice.)
-    if (isUniqueViolation(err)) throw new AppError("nameTaken");
-    throw err;
-  }
+    } catch (err) {
+      // Unique (roomId, normalizedName): someone in this room already has that name, ignoring case.
+      // (tokenHash is also unique, but 32 random bytes never repeat in practice.)
+      if (isUniqueViolation(err)) throw new AppError("nameTaken");
+      throw err;
+    }
+  };
+
+  let playerId = "";
+  const joined = await liveGames.join(target.id, async () => {
+    const player = await savePlayer();
+    playerId = player.id;
+    return player;
+  });
+  if (!joined.ok) throw new AppError(joined.code);
+  return { roomCode: code, playerId, token };
 }
 
-// Safe lobby details for GET /api/rooms/:code. A closed room counts as not found.
-// Expects a code that already passed roomCodeSchema.
 // A socket ticket for a player in this room (G13). The room must exist and not be closed (404, as for
 // the lobby details); the token must belong to this room and the player must not have left (401).
 // Any other status is fine, so a player can still reconnect to see the results.
@@ -156,6 +168,8 @@ export async function issueSocketTicket(
   return socketTickets.issue({ playerId: player.id, roomCode: code });
 }
 
+// Safe lobby details for GET /api/rooms/:code. A closed room counts as not found.
+// Expects a code that already passed roomCodeSchema.
 export async function getRoomLobby(code: string): Promise<RoomLobbyData> {
   const room = await prisma.gameRoom.findUnique({
     where: { code },

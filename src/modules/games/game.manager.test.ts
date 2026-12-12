@@ -529,3 +529,81 @@ describe("GameManager.cleanup (cleanup sweep, G11)", () => {
     logged.mockRestore();
   });
 });
+
+describe("GameManager.join (G2, G8)", () => {
+  const newPlayer = { id: "p9", displayName: "Player 9", joinOrder: 9 };
+  let delivered: (BroadcastEffect | SendEffect)[];
+  let store: ReturnType<typeof memoryStore>;
+  let manager: GameManager;
+
+  beforeEach(() => {
+    delivered = [];
+    store = memoryStore([makeLobby(2, { questionCount: 3 })]);
+    manager = new GameManager({
+      store,
+      deliver: (_roomId, message) => delivered.push(message),
+      allowSoloStart: false,
+    });
+  });
+  afterEach(() => manager.stop());
+
+  it("saves the player, adds them to the live lobby and tells everyone", async () => {
+    const save = vi.fn(async () => newPlayer);
+
+    const result = await manager.join(ROOM, save);
+
+    expect(result.ok).toBe(true);
+    expect(save).toHaveBeenCalledOnce();
+    expect(manager.getRoom(ROOM)?.players.map((p) => p.id)).toEqual(["p1", "p2", "p9"]);
+    expect(delivered.map((m) => m.event)).toEqual(["room:playerJoined"]);
+    // Saved like any other change (write-through).
+    expect(store.saved.get(ROOM)).toBe(manager.getRoom(ROOM));
+  });
+
+  it("refuses a game that has started without saving anything", async () => {
+    await manager.dispatch(ROOM, {
+      type: "startGame",
+      playerId: "p1",
+      questions: makeQuestions(5),
+    });
+    const save = vi.fn(async () => newPlayer);
+
+    await expect(manager.join(ROOM, save)).resolves.toEqual({
+      ok: false,
+      code: "gameAlreadyStarted",
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("can't be overtaken by a start: a join queued after it is refused", async () => {
+    const save = vi.fn(async () => newPlayer);
+    const [started, joined] = await Promise.all([
+      manager.dispatch(ROOM, { type: "startGame", playerId: "p1", questions: makeQuestions(5) }),
+      manager.join(ROOM, save),
+    ]);
+
+    expect(started.ok).toBe(true);
+    expect(joined).toEqual({ ok: false, code: "gameAlreadyStarted" });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("passes on the database's refusal and changes nothing", async () => {
+    const before = await store.load(ROOM);
+    const save = vi.fn(async () => {
+      throw new AppError("nameTaken");
+    });
+
+    await expect(manager.join(ROOM, save)).rejects.toMatchObject({ code: "nameTaken" });
+    expect(manager.getRoom(ROOM)).toBe(before);
+    expect(delivered).toEqual([]);
+  });
+
+  it("replies roomNotFound for a room that doesn't exist", async () => {
+    const save = vi.fn(async () => newPlayer);
+    await expect(manager.join("nope", save)).resolves.toEqual({
+      ok: false,
+      code: "roomNotFound",
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
+});

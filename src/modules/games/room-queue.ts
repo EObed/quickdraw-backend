@@ -26,6 +26,11 @@ export class RoomQueue {
     return result;
   }
 
+  // Resolves once no room has a task queued or running, including tasks added while waiting.
+  async idle(): Promise<void> {
+    while (this.tails.size > 0) await Promise.all(this.tails.values());
+  }
+
   // How many rooms have tasks queued or running. For tests and monitoring.
   get busyRooms(): number {
     return this.tails.size;
