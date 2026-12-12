@@ -1,0 +1,806 @@
+{
+  "category": "General Knowledge",
+  "description": "A bit of everything: numbers, symbols, everyday objects and curious facts.",
+  "questions": [
+    {
+      "key": "general-knowledge-001",
+      "difficulty": "easy",
+      "text": "How many days are in a leap year?",
+      "options": ["366", "365", "364", "367"],
+      "correctIndex": 0,
+      "explanation": "A leap year adds 29 February, making 366 days."
+    },
+    {
+      "key": "general-knowledge-002",
+      "difficulty": "easy",
+      "text": "How many sides does a hexagon have?",
+      "options": ["6", "5", "7", "8"],
+      "correctIndex": 0,
+      "explanation": "A hexagon has six sides; a pentagon has five and an octagon eight."
+    },
+    {
+      "key": "general-knowledge-003",
+      "difficulty": "easy",
+      "text": "Which colour do you get by mixing blue and yellow paint?",
+      "options": ["Green", "Purple", "Orange", "Brown"],
+      "correctIndex": 0,
+      "explanation": "Blue and yellow paint mix to make green."
+    },
+    {
+      "key": "general-knowledge-004",
+      "difficulty": "easy",
+      "text": "By the most common count, how many continents are there?",
+      "options": ["7", "5", "6", "8"],
+      "correctIndex": 0,
+      "explanation": "The usual English-language count is seven: Africa, Antarctica, Asia, Australia, Europe, North America and South America."
+    },
+    {
+      "key": "general-knowledge-005",
+      "difficulty": "easy",
+      "text": "How many seconds are in one hour?",
+      "options": ["3,600", "360", "6,000", "1,800"],
+      "correctIndex": 0,
+      "explanation": "60 seconds × 60 minutes = 3,600 seconds."
+    },
+    {
+      "key": "general-knowledge-006",
+      "difficulty": "easy",
+      "text": "At what temperature does pure water freeze at sea level?",
+      "options": ["0 °C", "32 °C", "10 °C", "-10 °C"],
+      "correctIndex": 0,
+      "explanation": "Water freezes at 0 °C (32 °F)."
+    },
+    {
+      "key": "general-knowledge-007",
+      "difficulty": "easy",
+      "text": "How many legs does a spider have?",
+      "options": ["8", "6", "10", "12"],
+      "correctIndex": 0,
+      "explanation": "Spiders are arachnids and have eight legs."
+    },
+    {
+      "key": "general-knowledge-008",
+      "difficulty": "easy",
+      "text": "Which month of the year has the fewest days?",
+      "options": ["February", "April", "June", "November"],
+      "correctIndex": 0,
+      "explanation": "February has 28 days, or 29 in a leap year."
+    },
+    {
+      "key": "general-knowledge-009",
+      "difficulty": "easy",
+      "text": "How many cards are in a standard deck, not counting jokers?",
+      "options": ["52", "54", "48", "56"],
+      "correctIndex": 0,
+      "explanation": "Four suits of 13 cards make 52."
+    },
+    {
+      "key": "general-knowledge-010",
+      "difficulty": "easy",
+      "text": "How many zeros are in one million?",
+      "options": ["6", "5", "7", "9"],
+      "correctIndex": 0,
+      "explanation": "One million is written 1,000,000."
+    },
+    {
+      "key": "general-knowledge-011",
+      "difficulty": "easy",
+      "text": "Which instrument has 88 keys in its standard modern form?",
+      "options": ["Piano", "Accordion", "Harp", "Xylophone"],
+      "correctIndex": 0,
+      "explanation": "A standard modern piano has 88 keys."
+    },
+    {
+      "key": "general-knowledge-012",
+      "difficulty": "easy",
+      "text": "Traditionally, how many colours are in a rainbow?",
+      "options": ["7", "6", "8", "5"],
+      "correctIndex": 0,
+      "explanation": "Red, orange, yellow, green, blue, indigo and violet."
+    },
+    {
+      "key": "general-knowledge-013",
+      "difficulty": "easy",
+      "text": "Which toy of interlocking plastic bricks comes from Denmark?",
+      "options": ["Lego", "Meccano", "K'Nex", "Playmobil"],
+      "correctIndex": 0,
+      "explanation": "Lego was founded in Billund, Denmark."
+    },
+    {
+      "key": "general-knowledge-014",
+      "difficulty": "easy",
+      "text": "How many hours are in two days?",
+      "options": ["48", "24", "36", "72"],
+      "correctIndex": 0,
+      "explanation": "2 × 24 hours = 48 hours."
+    },
+    {
+      "key": "general-knowledge-015",
+      "difficulty": "easy",
+      "text": "What does a thermometer measure?",
+      "options": ["Temperature", "Air pressure", "Humidity", "Wind speed"],
+      "correctIndex": 0,
+      "explanation": "A thermometer measures temperature."
+    },
+    {
+      "key": "general-knowledge-016",
+      "difficulty": "easy",
+      "text": "How many rings are on the Olympic flag?",
+      "options": ["5", "4", "6", "7"],
+      "correctIndex": 0,
+      "explanation": "The five interlocking rings stand for the union of the continents."
+    },
+    {
+      "key": "general-knowledge-017",
+      "difficulty": "easy",
+      "text": "What shape is a standard stop sign in most countries?",
+      "options": ["Octagon", "Hexagon", "Circle", "Triangle"],
+      "correctIndex": 0,
+      "explanation": "Stop signs are red octagons in most of the world."
+    },
+    {
+      "key": "general-knowledge-018",
+      "difficulty": "easy",
+      "text": "Which bird is a common symbol of peace?",
+      "options": ["Dove", "Eagle", "Owl", "Swan"],
+      "correctIndex": 0,
+      "explanation": "A white dove, often with an olive branch, symbolises peace."
+    },
+    {
+      "key": "general-knowledge-019",
+      "difficulty": "easy",
+      "text": "How many years are in a century?",
+      "options": ["100", "10", "1,000", "50"],
+      "correctIndex": 0,
+      "explanation": "A century is 100 years."
+    },
+    {
+      "key": "general-knowledge-020",
+      "difficulty": "easy",
+      "text": "What is a period of 1,000 years called?",
+      "options": ["Millennium", "Century", "Decade", "Jubilee"],
+      "correctIndex": 0,
+      "explanation": "A millennium is 1,000 years."
+    },
+    {
+      "key": "general-knowledge-021",
+      "difficulty": "easy",
+      "text": "Which chess piece can only move diagonally?",
+      "options": ["Bishop", "Rook", "Knight", "King"],
+      "correctIndex": 0,
+      "explanation": "Bishops always move diagonally and stay on one colour."
+    },
+    {
+      "key": "general-knowledge-022",
+      "difficulty": "easy",
+      "text": "What colour are the stars on the flag of the United States?",
+      "options": ["White", "Gold", "Red", "Blue"],
+      "correctIndex": 0,
+      "explanation": "The 50 white stars sit on a blue field."
+    },
+    {
+      "key": "general-knowledge-023",
+      "difficulty": "easy",
+      "text": "How many squares are on a chessboard?",
+      "options": ["64", "32", "81", "100"],
+      "correctIndex": 0,
+      "explanation": "A chessboard is 8 × 8 = 64 squares."
+    },
+    {
+      "key": "general-knowledge-024",
+      "difficulty": "easy",
+      "text": "Who is said to leave money under a child's pillow for a lost tooth?",
+      "options": ["The Tooth Fairy", "The Sandman", "Jack Frost", "Father Christmas"],
+      "correctIndex": 0,
+      "explanation": "In many countries, the Tooth Fairy swaps a lost baby tooth for a coin."
+    },
+    {
+      "key": "general-knowledge-025",
+      "difficulty": "easy",
+      "text": "In which city is the Eiffel Tower?",
+      "options": ["Paris", "Rome", "London", "Brussels"],
+      "correctIndex": 0,
+      "explanation": "The Eiffel Tower stands in Paris, France."
+    },
+    {
+      "key": "general-knowledge-026",
+      "difficulty": "easy",
+      "text": "What do you call a person who designs buildings?",
+      "options": ["Architect", "Surveyor", "Carpenter", "Plumber"],
+      "correctIndex": 0,
+      "explanation": "Architects design buildings."
+    },
+    {
+      "key": "general-knowledge-027",
+      "difficulty": "easy",
+      "text": "How many degrees are in a right angle?",
+      "options": ["90", "180", "45", "60"],
+      "correctIndex": 0,
+      "explanation": "A right angle is 90 degrees."
+    },
+    {
+      "key": "general-knowledge-028",
+      "difficulty": "easy",
+      "text": "Which number is traditionally considered unlucky in Western superstition?",
+      "options": ["13", "7", "3", "8"],
+      "correctIndex": 0,
+      "explanation": "Many Western buildings skip a 13th floor, and Friday the 13th is thought unlucky."
+    },
+    {
+      "key": "general-knowledge-029",
+      "difficulty": "easy",
+      "text": "In which part of the body is the cornea?",
+      "options": ["The eye", "The ear", "The heart", "The knee"],
+      "correctIndex": 0,
+      "explanation": "The cornea is the clear front layer of the eye."
+    },
+    {
+      "key": "general-knowledge-030",
+      "difficulty": "easy",
+      "text": "How many millilitres are in a litre?",
+      "options": ["1,000", "100", "10", "10,000"],
+      "correctIndex": 0,
+      "explanation": "A litre is 1,000 millilitres."
+    },
+    {
+      "key": "general-knowledge-031",
+      "difficulty": "medium",
+      "text": "What is the main raw material used to make glass?",
+      "options": ["Sand", "Clay", "Salt", "Chalk"],
+      "correctIndex": 0,
+      "explanation": "Glass is made mostly from silica sand, melted with soda and lime."
+    },
+    {
+      "key": "general-knowledge-032",
+      "difficulty": "medium",
+      "text": "Which emergency phone number works across the whole European Union?",
+      "options": ["112", "911", "999", "000"],
+      "correctIndex": 0,
+      "explanation": "112 is the EU-wide emergency number; 911 is used in North America."
+    },
+    {
+      "key": "general-knowledge-033",
+      "difficulty": "medium",
+      "text": "Which metal is the main ingredient of steel?",
+      "options": ["Iron", "Copper", "Aluminium", "Tin"],
+      "correctIndex": 0,
+      "explanation": "Steel is iron with a little carbon added."
+    },
+    {
+      "key": "general-knowledge-034",
+      "difficulty": "medium",
+      "text": "What is the largest organ of the human body?",
+      "options": ["Skin", "Liver", "Lungs", "Brain"],
+      "correctIndex": 0,
+      "explanation": "The skin is the largest organ by surface area and weight."
+    },
+    {
+      "key": "general-knowledge-035",
+      "difficulty": "medium",
+      "text": "Which country gave the Statue of Liberty to the United States?",
+      "options": ["France", "United Kingdom", "Spain", "Netherlands"],
+      "correctIndex": 0,
+      "explanation": "France gave the statue in 1886 as a symbol of friendship."
+    },
+    {
+      "key": "general-knowledge-036",
+      "difficulty": "medium",
+      "text": "What is the currency of Japan?",
+      "options": ["Yen", "Won", "Yuan", "Ringgit"],
+      "correctIndex": 0,
+      "explanation": "Japan uses the yen; South Korea uses the won and China the yuan."
+    },
+    {
+      "key": "general-knowledge-037",
+      "difficulty": "medium",
+      "text": "Which blood type is known as the universal donor?",
+      "options": ["O negative", "AB positive", "A negative", "B positive"],
+      "correctIndex": 0,
+      "explanation": "O negative red cells can be given to almost anyone."
+    },
+    {
+      "key": "general-knowledge-038",
+      "difficulty": "medium",
+      "text": "What is the longest bone in the human body?",
+      "options": ["Femur", "Tibia", "Humerus", "Fibula"],
+      "correctIndex": 0,
+      "explanation": "The femur, or thigh bone, is the longest bone."
+    },
+    {
+      "key": "general-knowledge-039",
+      "difficulty": "medium",
+      "text": "Which language has the most native speakers?",
+      "options": ["Mandarin Chinese", "English", "Spanish", "Hindi"],
+      "correctIndex": 0,
+      "explanation": "Mandarin has the most native speakers; English has the most speakers in total."
+    },
+    {
+      "key": "general-knowledge-040",
+      "difficulty": "medium",
+      "text": "What is the smallest prime number?",
+      "options": ["2", "1", "3", "0"],
+      "correctIndex": 0,
+      "explanation": "2 is the smallest prime and the only even one; 1 is not prime."
+    },
+    {
+      "key": "general-knowledge-041",
+      "difficulty": "medium",
+      "text": "How many sides does a dodecagon have?",
+      "options": ["12", "10", "11", "20"],
+      "correctIndex": 0,
+      "explanation": "\"Dodeca\" means twelve."
+    },
+    {
+      "key": "general-knowledge-042",
+      "difficulty": "medium",
+      "text": "What is a group of lions called?",
+      "options": ["A pride", "A pack", "A herd", "A colony"],
+      "correctIndex": 0,
+      "explanation": "Lions live in prides; wolves live in packs."
+    },
+    {
+      "key": "general-knowledge-043",
+      "difficulty": "medium",
+      "text": "Which vitamin does your skin make when exposed to sunlight?",
+      "options": ["Vitamin D", "Vitamin C", "Vitamin A", "Vitamin B12"],
+      "correctIndex": 0,
+      "explanation": "Sunlight on the skin produces vitamin D."
+    },
+    {
+      "key": "general-knowledge-044",
+      "difficulty": "medium",
+      "text": "Which Roman numeral stands for 50?",
+      "options": ["L", "C", "D", "X"],
+      "correctIndex": 0,
+      "explanation": "L is 50, C is 100, D is 500 and X is 10."
+    },
+    {
+      "key": "general-knowledge-045",
+      "difficulty": "medium",
+      "text": "How many teeth does an adult human usually have, including wisdom teeth?",
+      "options": ["32", "28", "30", "36"],
+      "correctIndex": 0,
+      "explanation": "A full adult set is 32 teeth, including four wisdom teeth."
+    },
+    {
+      "key": "general-knowledge-046",
+      "difficulty": "medium",
+      "text": "How many minutes are in a full day?",
+      "options": ["1,440", "1,240", "1,400", "2,400"],
+      "correctIndex": 0,
+      "explanation": "24 hours × 60 minutes = 1,440 minutes."
+    },
+    {
+      "key": "general-knowledge-047",
+      "difficulty": "medium",
+      "text": "Which country has a red maple leaf on its flag?",
+      "options": ["Canada", "Switzerland", "Austria", "Lebanon"],
+      "correctIndex": 0,
+      "explanation": "Canada's flag has a red maple leaf; Lebanon's has a green cedar."
+    },
+    {
+      "key": "general-knowledge-048",
+      "difficulty": "medium",
+      "text": "In Monopoly, which colour group holds the most expensive properties?",
+      "options": ["Dark blue", "Green", "Red", "Yellow"],
+      "correctIndex": 0,
+      "explanation": "Mayfair and Park Lane (Boardwalk and Park Place in the US) are dark blue."
+    },
+    {
+      "key": "general-knowledge-049",
+      "difficulty": "medium",
+      "text": "How many dots are on a standard six-sided die in total?",
+      "options": ["21", "18", "24", "20"],
+      "correctIndex": 0,
+      "explanation": "1 + 2 + 3 + 4 + 5 + 6 = 21."
+    },
+    {
+      "key": "general-knowledge-050",
+      "difficulty": "medium",
+      "text": "On a standard die, what do the numbers on opposite faces always add up to?",
+      "options": ["7", "6", "8", "12"],
+      "correctIndex": 0,
+      "explanation": "1 is opposite 6, 2 opposite 5 and 3 opposite 4."
+    },
+    {
+      "key": "general-knowledge-051",
+      "difficulty": "medium",
+      "text": "Which month is named after Julius Caesar?",
+      "options": ["July", "June", "August", "March"],
+      "correctIndex": 0,
+      "explanation": "July was renamed in honour of Julius Caesar in 44 BC."
+    },
+    {
+      "key": "general-knowledge-052",
+      "difficulty": "medium",
+      "text": "How many players take part in a game of contract bridge?",
+      "options": ["4", "2", "6", "8"],
+      "correctIndex": 0,
+      "explanation": "Bridge is played by four players in two partnerships."
+    },
+    {
+      "key": "general-knowledge-053",
+      "difficulty": "medium",
+      "text": "What colour is an aircraft's \"black box\" flight recorder actually painted?",
+      "options": ["Orange", "Black", "Yellow", "Red"],
+      "correctIndex": 0,
+      "explanation": "Flight recorders are bright orange so they are easier to find after a crash."
+    },
+    {
+      "key": "general-knowledge-054",
+      "difficulty": "medium",
+      "text": "How many years of marriage does a golden wedding anniversary mark?",
+      "options": ["50", "25", "40", "60"],
+      "correctIndex": 0,
+      "explanation": "Golden is 50 years; silver is 25 and diamond 60."
+    },
+    {
+      "key": "general-knowledge-055",
+      "difficulty": "medium",
+      "text": "In which country did the ancient Olympic Games begin?",
+      "options": ["Greece", "Italy", "Egypt", "Turkey"],
+      "correctIndex": 0,
+      "explanation": "The ancient Games were held at Olympia, Greece, from 776 BC."
+    },
+    {
+      "key": "general-knowledge-056",
+      "difficulty": "medium",
+      "text": "What does a philatelist collect?",
+      "options": ["Stamps", "Coins", "Butterflies", "Postcards"],
+      "correctIndex": 0,
+      "explanation": "Philately is the study and collecting of postage stamps."
+    },
+    {
+      "key": "general-knowledge-057",
+      "difficulty": "medium",
+      "text": "What does a numismatist collect?",
+      "options": ["Coins", "Stamps", "Rocks", "Autographs"],
+      "correctIndex": 0,
+      "explanation": "Numismatics is the study and collecting of coins and currency."
+    },
+    {
+      "key": "general-knowledge-058",
+      "difficulty": "medium",
+      "text": "What is the fear of spiders called?",
+      "options": ["Arachnophobia", "Agoraphobia", "Claustrophobia", "Acrophobia"],
+      "correctIndex": 0,
+      "explanation": "Arachnophobia comes from the Greek \"arachne\", spider."
+    },
+    {
+      "key": "general-knowledge-059",
+      "difficulty": "medium",
+      "text": "How many centimetres are in one inch?",
+      "options": ["2.54", "3.14", "1.61", "2.20"],
+      "correctIndex": 0,
+      "explanation": "An inch is defined as exactly 2.54 cm."
+    },
+    {
+      "key": "general-knowledge-060",
+      "difficulty": "medium",
+      "text": "To the nearest kilometre, how long is a marathon?",
+      "options": ["42 km", "40 km", "26 km", "50 km"],
+      "correctIndex": 0,
+      "explanation": "A marathon is 42.195 km, or about 26.2 miles."
+    },
+    {
+      "key": "general-knowledge-061",
+      "difficulty": "medium",
+      "text": "What is a baby kangaroo called?",
+      "options": ["Joey", "Kit", "Calf", "Cub"],
+      "correctIndex": 0,
+      "explanation": "Baby kangaroos, and other baby marsupials, are called joeys."
+    },
+    {
+      "key": "general-knowledge-062",
+      "difficulty": "medium",
+      "text": "What do the letters \"a.m.\" stand for when telling the time?",
+      "options": ["Ante meridiem", "After midnight", "Ante midday", "Anno meridiem"],
+      "correctIndex": 0,
+      "explanation": "Ante meridiem is Latin for \"before midday\"."
+    },
+    {
+      "key": "general-knowledge-063",
+      "difficulty": "medium",
+      "text": "What do the interior angles of a triangle add up to?",
+      "options": ["180°", "360°", "90°", "270°"],
+      "correctIndex": 0,
+      "explanation": "A triangle's three interior angles always total 180°."
+    },
+    {
+      "key": "general-knowledge-064",
+      "difficulty": "medium",
+      "text": "Which instrument measures atmospheric pressure?",
+      "options": ["Barometer", "Hygrometer", "Anemometer", "Seismometer"],
+      "correctIndex": 0,
+      "explanation": "Barometers measure air pressure; anemometers measure wind speed."
+    },
+    {
+      "key": "general-knowledge-065",
+      "difficulty": "medium",
+      "text": "Which zodiac sign is represented by a pair of scales?",
+      "options": ["Libra", "Gemini", "Aquarius", "Virgo"],
+      "correctIndex": 0,
+      "explanation": "Libra's symbol is the scales."
+    },
+    {
+      "key": "general-knowledge-066",
+      "difficulty": "medium",
+      "text": "How many years is one term of a United States president?",
+      "options": ["4", "5", "6", "2"],
+      "correctIndex": 0,
+      "explanation": "US presidents are elected for four-year terms."
+    },
+    {
+      "key": "general-knowledge-067",
+      "difficulty": "medium",
+      "text": "What is the symbol \"&\" called?",
+      "options": ["Ampersand", "Asterisk", "Tilde", "Caret"],
+      "correctIndex": 0,
+      "explanation": "The ampersand comes from the Latin \"et\", meaning \"and\"."
+    },
+    {
+      "key": "general-knowledge-068",
+      "difficulty": "medium",
+      "text": "In the NATO phonetic alphabet, which word stands for the letter Z?",
+      "options": ["Zulu", "Zebra", "Zero", "Zeta"],
+      "correctIndex": 0,
+      "explanation": "The NATO alphabet runs from Alfa to Zulu."
+    },
+    {
+      "key": "general-knowledge-069",
+      "difficulty": "medium",
+      "text": "What does a cartographer make?",
+      "options": ["Maps", "Clocks", "Shoes", "Furniture"],
+      "correctIndex": 0,
+      "explanation": "Cartographers draw maps."
+    },
+    {
+      "key": "general-knowledge-070",
+      "difficulty": "medium",
+      "text": "What did a cooper traditionally make?",
+      "options": ["Barrels", "Ropes", "Candles", "Saddles"],
+      "correctIndex": 0,
+      "explanation": "Coopers made wooden barrels and casks."
+    },
+    {
+      "key": "general-knowledge-071",
+      "difficulty": "medium",
+      "text": "How many pieces does each player have at the start of a chess game?",
+      "options": ["16", "12", "18", "20"],
+      "correctIndex": 0,
+      "explanation": "Each player has 8 pawns and 8 other pieces."
+    },
+    {
+      "key": "general-knowledge-072",
+      "difficulty": "medium",
+      "text": "What does a doctor use to listen to your heartbeat?",
+      "options": ["Stethoscope", "Otoscope", "Endoscope", "Microscope"],
+      "correctIndex": 0,
+      "explanation": "A stethoscope carries the sounds of the heart and lungs to the ears."
+    },
+    {
+      "key": "general-knowledge-073",
+      "difficulty": "medium",
+      "text": "Which number is considered unlucky in China, Japan and Korea because it sounds like \"death\"?",
+      "options": ["4", "13", "9", "7"],
+      "correctIndex": 0,
+      "explanation": "The word for four sounds like the word for death in all three languages."
+    },
+    {
+      "key": "general-knowledge-074",
+      "difficulty": "medium",
+      "text": "Which country was the first to use paper money?",
+      "options": ["China", "Italy", "Egypt", "Persia"],
+      "correctIndex": 0,
+      "explanation": "Paper money began in China, during the Tang and Song dynasties."
+    },
+    {
+      "key": "general-knowledge-075",
+      "difficulty": "medium",
+      "text": "How many sides or points does a typical snowflake have?",
+      "options": ["6", "8", "5", "4"],
+      "correctIndex": 0,
+      "explanation": "Ice crystals form in a hexagonal pattern, so snowflakes are six-sided."
+    },
+    {
+      "key": "general-knowledge-076",
+      "difficulty": "medium",
+      "text": "Which alphabet is used to write Russian?",
+      "options": ["Cyrillic", "Latin", "Greek", "Arabic"],
+      "correctIndex": 0,
+      "explanation": "Russian is written in the Cyrillic alphabet."
+    },
+    {
+      "key": "general-knowledge-077",
+      "difficulty": "medium",
+      "text": "How many items are in a baker's dozen?",
+      "options": ["13", "12", "11", "14"],
+      "correctIndex": 0,
+      "explanation": "A baker's dozen is 13, one more than a dozen."
+    },
+    {
+      "key": "general-knowledge-078",
+      "difficulty": "medium",
+      "text": "Which day of the week is named after the Norse god Thor?",
+      "options": ["Thursday", "Tuesday", "Wednesday", "Friday"],
+      "correctIndex": 0,
+      "explanation": "Thursday is \"Thor's day\"; Wednesday is named after Odin (Woden)."
+    },
+    {
+      "key": "general-knowledge-079",
+      "difficulty": "medium",
+      "text": "What is the nickname of the great bell in the clock tower of the Palace of Westminster?",
+      "options": ["Big Ben", "Great Tom", "Great Paul", "Little John"],
+      "correctIndex": 0,
+      "explanation": "Big Ben is the bell; the tower is called the Elizabeth Tower."
+    },
+    {
+      "key": "general-knowledge-080",
+      "difficulty": "medium",
+      "text": "What is the main language spoken in Brazil?",
+      "options": ["Portuguese", "Spanish", "French", "Italian"],
+      "correctIndex": 0,
+      "explanation": "Brazil was a Portuguese colony, so Portuguese is its main language."
+    },
+    {
+      "key": "general-knowledge-081",
+      "difficulty": "hard",
+      "text": "Which is the only letter of the alphabet that appears in no US state name?",
+      "options": ["Q", "Z", "X", "J"],
+      "correctIndex": 0,
+      "explanation": "Z is in Arizona, X in Texas and J in New Jersey, but no state has a Q."
+    },
+    {
+      "key": "general-knowledge-082",
+      "difficulty": "hard",
+      "text": "Which year is written MCMXC in Roman numerals?",
+      "options": ["1990", "1910", "1890", "2010"],
+      "correctIndex": 0,
+      "explanation": "M (1000) + CM (900) + XC (90) = 1990."
+    },
+    {
+      "key": "general-knowledge-083",
+      "difficulty": "hard",
+      "text": "Which number, spelled out in English, has its letters in alphabetical order?",
+      "options": ["Forty", "Fifty", "Eighty", "Sixty"],
+      "correctIndex": 0,
+      "explanation": "F-O-R-T-Y runs in alphabetical order."
+    },
+    {
+      "key": "general-knowledge-084",
+      "difficulty": "hard",
+      "text": "What is the plastic or metal tip on the end of a shoelace called?",
+      "options": ["Aglet", "Eyelet", "Grommet", "Bodkin"],
+      "correctIndex": 0,
+      "explanation": "The aglet stops the lace fraying; the eyelet is the hole it goes through."
+    },
+    {
+      "key": "general-knowledge-085",
+      "difficulty": "hard",
+      "text": "What is the dot over a lowercase \"i\" or \"j\" called?",
+      "options": ["Tittle", "Umlaut", "Cedilla", "Macron"],
+      "correctIndex": 0,
+      "explanation": "That small dot is called a tittle."
+    },
+    {
+      "key": "general-knowledge-086",
+      "difficulty": "hard",
+      "text": "Counting overseas territories, which country spans the most time zones?",
+      "options": ["France", "Russia", "United States", "United Kingdom"],
+      "correctIndex": 0,
+      "explanation": "With its overseas territories, France spans 12 time zones, more than any other country."
+    },
+    {
+      "key": "general-knowledge-087",
+      "difficulty": "hard",
+      "text": "What was the first product to have its barcode scanned at a shop checkout, in 1974?",
+      "options": ["A pack of chewing gum", "A tin of soup", "A loaf of bread", "A box of cereal"],
+      "correctIndex": 0,
+      "explanation": "A pack of Wrigley's gum was scanned in Troy, Ohio, in June 1974."
+    },
+    {
+      "key": "general-knowledge-088",
+      "difficulty": "hard",
+      "text": "What is a group of owls called?",
+      "options": ["A parliament", "A murder", "A gaggle", "A pod"],
+      "correctIndex": 0,
+      "explanation": "Owls form a parliament; crows a murder, geese a gaggle and whales a pod."
+    },
+    {
+      "key": "general-knowledge-089",
+      "difficulty": "hard",
+      "text": "Which landmark was built with a permit to stand for only 20 years?",
+      "options": ["Eiffel Tower", "Statue of Liberty", "Big Ben", "Leaning Tower of Pisa"],
+      "correctIndex": 0,
+      "explanation": "The Eiffel Tower was due to come down in 1909, but was kept as a radio mast."
+    },
+    {
+      "key": "general-knowledge-090",
+      "difficulty": "hard",
+      "text": "Which is the only country whose national flag is not a rectangle or a square?",
+      "options": ["Nepal", "Bhutan", "Switzerland", "Vatican City"],
+      "correctIndex": 0,
+      "explanation": "Nepal's flag is two stacked pennants; Switzerland's and Vatican City's are square."
+    },
+    {
+      "key": "general-knowledge-091",
+      "difficulty": "hard",
+      "text": "What is the wavy mark over the \"n\" in the Spanish letter \"ñ\" called?",
+      "options": ["Tilde", "Cedilla", "Circumflex", "Macron"],
+      "correctIndex": 0,
+      "explanation": "The \"~\" over the ñ is a tilde; a cedilla hangs under a letter, as in \"ç\"."
+    },
+    {
+      "key": "general-knowledge-092",
+      "difficulty": "hard",
+      "text": "How many of a standard piano's keys are black?",
+      "options": ["36", "52", "32", "40"],
+      "correctIndex": 0,
+      "explanation": "Of the 88 keys, 52 are white and 36 are black."
+    },
+    {
+      "key": "general-knowledge-093",
+      "difficulty": "hard",
+      "text": "Which international paper size measures 210 × 297 mm?",
+      "options": ["A4", "A3", "B5", "Letter"],
+      "correctIndex": 0,
+      "explanation": "A4 is 210 × 297 mm; US Letter is 216 × 279 mm."
+    },
+    {
+      "key": "general-knowledge-094",
+      "difficulty": "hard",
+      "text": "What is the smallest bone in the human body?",
+      "options": ["Stapes", "Incus", "Malleus", "Hyoid"],
+      "correctIndex": 0,
+      "explanation": "The stapes, in the middle ear, is about 3 mm long."
+    },
+    {
+      "key": "general-knowledge-095",
+      "difficulty": "hard",
+      "text": "How many items make up a gross?",
+      "options": ["144", "100", "120", "1,000"],
+      "correctIndex": 0,
+      "explanation": "A gross is a dozen dozens: 12 × 12 = 144."
+    },
+    {
+      "key": "general-knowledge-096",
+      "difficulty": "hard",
+      "text": "What is the international dialling code for the United Kingdom?",
+      "options": ["+44", "+1", "+33", "+49"],
+      "correctIndex": 0,
+      "explanation": "+44 is the UK; +1 is North America, +33 France and +49 Germany."
+    },
+    {
+      "key": "general-knowledge-097",
+      "difficulty": "hard",
+      "text": "What is the national animal of Scotland?",
+      "options": ["Unicorn", "Red deer", "Golden eagle", "Lion"],
+      "correctIndex": 0,
+      "explanation": "The unicorn has been Scotland's national animal since the 1300s."
+    },
+    {
+      "key": "general-knowledge-098",
+      "difficulty": "hard",
+      "text": "Which modelling dough was first sold as a wallpaper cleaner?",
+      "options": ["Play-Doh", "Plasticine", "Silly Putty", "Blu Tack"],
+      "correctIndex": 0,
+      "explanation": "Play-Doh began as a cleaner for removing soot from wallpaper."
+    },
+    {
+      "key": "general-knowledge-099",
+      "difficulty": "hard",
+      "text": "How many dots make up a single braille cell?",
+      "options": ["6", "4", "8", "5"],
+      "correctIndex": 0,
+      "explanation": "A braille cell has six dot positions in two columns of three."
+    },
+    {
+      "key": "general-knowledge-100",
+      "difficulty": "hard",
+      "text": "How many hearts does an octopus have?",
+      "options": ["3", "1", "2", "8"],
+      "correctIndex": 0,
+      "explanation": "An octopus has one main heart and two that pump blood through the gills."
+    }
+  ]
+}
