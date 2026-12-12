@@ -140,6 +140,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Creating or joining a room returns a random token in the JSON reply. The token lives in an httpOnly cookie on the frontend's own site (`qd_session_<CODE>`), so browser scripts can't read it, and is only ever sent by the Next.js server, as `Authorization: Bearer <token>` for REST.
 - The browser's socket authenticates with a single-use, 60-second ticket from `POST /api/rooms/:code/socket-ticket`. The handshake does not accept the token. (Frontend change request: _QuickDraw Backend - Socket Ticket.pdf_.)
 - The database stores only `HMAC-SHA256(GUEST_TOKEN_SECRET, token)`, never the raw token. Tokens are never logged.
+- One live socket per player (G15): when a player connects again (another tab or device), the old socket gets `session:replaced` and is dropped. The newest connection wins.
 
 ### Changes from the guide
 

@@ -133,4 +133,8 @@ export type ServerToClientEvents = {
   [E in keyof RoomEvents]: (payload: RoomEvents[E]) => void;
 } & {
   [E in keyof PlayerEvents]: (payload: PlayerEvents[E]) => void;
+} & {
+  // This player connected somewhere else (another tab or device), so this socket is being dropped
+  // (G15). Show "You joined from another tab" instead of reconnecting.
+  "session:replaced": () => void;
 };
