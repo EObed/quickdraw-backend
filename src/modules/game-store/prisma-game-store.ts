@@ -31,6 +31,14 @@ export class PrismaGameStore implements GameStore {
     return row ? toRoomState(row) : null;
   }
 
+  async inProgressRoomIds(): Promise<string[]> {
+    const rooms = await prisma.gameRoom.findMany({
+      where: { status: "inProgress" },
+      select: { id: true },
+    });
+    return rooms.map((room) => room.id);
+  }
+
   // Write-through (G8): compares the room before and after one action and writes only what changed,
   // in one transaction. Two database rules back up the engine: a question leaves "active" only if it
   // is still active (so there can never be two winners), and a player has one answer per question.

@@ -150,7 +150,9 @@ export type EngineAction =
   | { type: "leave"; playerId: string }
   | { type: "playerDisconnected"; playerId: string }
   | { type: "playerReconnected"; playerId: string }
-  | { type: "timerFired"; timer: Timer };
+  | { type: "timerFired"; timer: Timer }
+  // The server has just started and is taking this room back from the database (G10).
+  | { type: "serverRestarted" };
 
 // ─── Timers ──────────────────────────────────────────────────────────
 

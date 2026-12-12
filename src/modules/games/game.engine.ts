@@ -569,14 +569,15 @@ function finishShootout(
 
 // Ranks the main game. A single top scorer wins. Two or more level at the top (even on 0 points,
 // decided 2026-12-11) play a shootout instead, except in an abandoned game, where nobody is there to
-// play it, so they share the win (decided 2026-12-11). Players who left are listed with their score
+// play it, so they share the win (decided 2026-12-11). The same goes for a game finished after a
+// restart (decided 2026-12-12). Players who left are listed with their score
 // but can't win, as in the shootout (§24.2). Changes `state` in place; callers pass their own copy.
 function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineContext): Effect[] {
   const active = answeringPlayers(state);
   const topScore = Math.max(...active.map((player) => player.score));
   const leaders = active.filter((player) => player.score === topScore);
 
-  if (leaders.length > 1 && endReason !== "abandoned") {
+  if (leaders.length > 1 && endReason !== "abandoned" && endReason !== "serverRestart") {
     return startShootout(state, leaders, endReason, ctx);
   }
   return finishRoom(state, ctx, {
@@ -863,4 +864,80 @@ export function hostTransferDue(
   const state = structuredClone(current);
   state.lastActivityAt = ctx.now;
   return { ok: true, state, effects: transferHost(state) };
+}
+
+// ─── Restart recovery (G10) ──────────────────────────────────────────
+
+// A game idle for longer than this when the server starts is finished instead of resumed (G10).
+export const RESTART_IDLE_MS = 10 * 60_000;
+
+// The server has just started and is taking a running game back from the database (G10). A game
+// nobody had touched for RESTART_IDLE_MS finishes at once as serverRestart, ranked like an abandoned
+// game (decided 2026-12-12). Any other game carries on: the restart dropped every socket, so everyone
+// is marked disconnected from now (decided 2026-12-12) until their browser reconnects, and every
+// timer the game needs is set again. A timer whose time has passed fires straight away, so an
+// overdue question closes as a timeout and the game moves on. Nothing is sent: nobody is connected yet.
+export function serverRestarted(current: RoomState, ctx: EngineContext): EngineResult {
+  if (current.status !== "inProgress") return { ok: true, state: current, effects: [] };
+
+  const state = structuredClone(current);
+  if (ctx.now - current.lastActivityAt > RESTART_IDLE_MS) {
+    return { ok: true, state, effects: stopGame(state, "serverRestart", ctx) };
+  }
+
+  // Players who were already disconnected keep the time they dropped, so their timers run on.
+  for (const player of state.players) {
+    if (player.status === "active" && player.connection === "connected") {
+      player.connection = "disconnected";
+      player.disconnectedAt = ctx.now;
+    }
+  }
+  return { ok: true, state, effects: timersFor(state) };
+}
+
+// Every timer a running game needs, worked out from its state alone.
+function timersFor(state: RoomState): Effect[] {
+  const effects: Effect[] = [];
+  const live = state.questions[state.currentQuestionIndex];
+  if (state.stage === "question" && live?.endsAt != null) {
+    effects.push({
+      type: "setTimer",
+      at: live.endsAt + ANSWER_GRACE_MS,
+      timer: { slot: "progress", kind: "questionDeadline", questionId: live.id },
+    });
+  } else if (state.stage === "reveal" && state.nextQuestionAt !== null) {
+    effects.push({
+      type: "setTimer",
+      at: state.nextQuestionAt,
+      timer: { slot: "progress", kind: "revealOver" },
+    });
+  } else if (state.stage === "shootoutIntro" && state.nextQuestionAt !== null) {
+    effects.push({
+      type: "setTimer",
+      at: state.nextQuestionAt,
+      timer: { slot: "progress", kind: "shootoutIntroOver" },
+    });
+  }
+
+  const host = state.players.find((p) => p.id === state.hostPlayerId);
+  if (host?.disconnectedAt != null) {
+    effects.push({
+      type: "setTimer",
+      at: host.disconnectedAt + HOST_TRANSFER_MS,
+      timer: { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: host.id },
+    });
+  }
+
+  // Nobody has been connected since the last one dropped.
+  if (nobodyConnected(state)) {
+    const lastDrop = Math.max(
+      ...state.players.filter((p) => p.status === "active").map((p) => p.disconnectedAt ?? 0),
+    );
+    effects.push({
+      type: "setTimer",
+      at: lastDrop + ABANDON_MS,
+      timer: { slot: "abandon", kind: "abandon" },
+    });
+  }
+  return effects;
 }

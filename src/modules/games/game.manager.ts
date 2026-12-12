@@ -17,6 +17,7 @@ import {
   playerReconnected,
   questionDeadlinePassed,
   revealOver,
+  serverRestarted,
   shootoutIntroOver,
   startGame,
   submitAnswer,
@@ -119,6 +120,23 @@ export class GameManager {
     });
   }
 
+  // Takes back every game that was running when the server stopped (G10). Run it once at boot,
+  // before accepting sockets. Returns how many rooms were resumed and how many were finished.
+  async recover(): Promise<{ resumed: number; finished: number }> {
+    const counts = { resumed: 0, finished: 0 };
+    for (const roomId of await this.store.inProgressRoomIds()) {
+      const result = await this.dispatch(roomId, { type: "serverRestarted" });
+      if (!result.ok) {
+        logger.error({ roomId, code: result.code }, "recovering a game failed");
+      } else if (result.state.status === "finished") {
+        counts.finished++;
+      } else {
+        counts.resumed++;
+      }
+    }
+    return counts;
+  }
+
   // Cancels every timer, e.g. when the server shuts down or at the end of a test.
   stop(): void {
     for (const roomId of this.timers.keys()) this.clearAllTimers(roomId);
@@ -159,6 +177,8 @@ export class GameManager {
         return playerReconnected(state, action, ctx);
       case "timerFired":
         return this.applyTimer(state, action.timer, ctx);
+      case "serverRestarted":
+        return serverRestarted(state, ctx);
     }
   }
 

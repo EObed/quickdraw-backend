@@ -97,5 +97,7 @@ export function memoryStore(rooms: RoomState[] = []) {
       saves.push({ before, after });
       saved.set(after.id, after);
     },
+    inProgressRoomIds: async () =>
+      [...saved.values()].filter((room) => room.status === "inProgress").map((room) => room.id),
   };
 }

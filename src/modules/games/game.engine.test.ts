@@ -12,7 +12,9 @@ import {
   playerJoined,
   playerReconnected,
   questionDeadlinePassed,
+  RESTART_IDLE_MS,
   revealOver,
+  serverRestarted,
   SHOOTOUT_INTRO_MS,
   shootoutIntroOver,
   startGame,
@@ -2209,5 +2211,190 @@ describe("shootout: edge cases", () => {
       });
       expect(payloadOf(result.effects, "game:finished")).toMatchObject({ endReason: "abandoned" });
     });
+  });
+});
+
+describe("serverRestarted (restart recovery, G10)", () => {
+  const BOOT = START + 5_000;
+  const ctxAt = (now: number) => makeContext({ now });
+  const restart = (state: RoomState, now = BOOT) => expectOk(serverRestarted(state, ctxAt(now)));
+
+  // A started game with its first question live, started at START.
+  const startedGame = (players = 3) =>
+    expectOk(
+      startGame(
+        makeLobby(players),
+        { playerId: "p1", questions: makeQuestions(15) },
+        makeContext(),
+      ),
+    ).state;
+
+  // A 2-player game whose only main question timed out, so both tie on 0: the shootout intro.
+  function shootoutIntro() {
+    const game = expectOk(
+      startGame(
+        makeLobby(2, { questionCount: 1 }),
+        { playerId: "p1", questions: makeQuestions(6) },
+        makeContext(),
+      ),
+    ).state;
+    const live = game.questions[0]!;
+    const closed = expectOk(
+      questionDeadlinePassed(game, { questionId: live.id }, ctxAt(live.endsAt! + ANSWER_GRACE_MS)),
+    ).state;
+    return expectOk(revealOver(closed, ctxAt(closed.nextQuestionAt!))).state;
+  }
+
+  describe("a game idle for more than 10 minutes", () => {
+    it("finishes as serverRestart, and players level at the top share the win", () => {
+      const game = startedGame();
+      const result = restart(game, game.lastActivityAt + RESTART_IDLE_MS + 1);
+
+      expect(result.state).toMatchObject({
+        status: "finished",
+        stage: "results",
+        endReason: "serverRestart",
+        decidedBy: "shared",
+      });
+      // The live question closes as gameEnded, with no reveal.
+      expect(result.state.questions[0]).toMatchObject({
+        status: "unanswered",
+        endReason: "gameEnded",
+      });
+      expect(result.effects).toContainEqual({ type: "clearTimer", slot: "progress" });
+      const finished = result.effects.find(
+        (e) => e.type === "broadcast" && e.event === "game:finished",
+      );
+      expect(finished).toMatchObject({ payload: { winnerIds: ["p1", "p2", "p3"] } });
+    });
+
+    it("finishes a shootout by the limit rule", () => {
+      const intro = shootoutIntro();
+      const result = restart(intro, intro.lastActivityAt + RESTART_IDLE_MS + 1);
+
+      expect(result.state).toMatchObject({
+        status: "finished",
+        endReason: "serverRestart",
+        decidedBy: "shared",
+      });
+      expect(result.state.players.map((p) => p.shootoutStatus)).toEqual(["winner", "winner"]);
+    });
+
+    it("is resumed at exactly 10 minutes", () => {
+      const game = startedGame();
+      const result = restart(game, game.lastActivityAt + RESTART_IDLE_MS);
+      expect(result.state.status).toBe("inProgress");
+    });
+  });
+
+  describe("a game resumed", () => {
+    it("marks everyone disconnected from now; earlier drops and leavers keep theirs", () => {
+      let game = startedGame(4);
+      game = expectOk(playerDisconnected(game, { playerId: "p2" }, ctxAt(START + 1_000))).state;
+      game = expectOk(leave(game, { playerId: "p4" }, ctxAt(START + 2_000))).state;
+
+      const result = restart(game);
+
+      expect(
+        result.state.players.map(({ id, connection, disconnectedAt }) => ({
+          id,
+          connection,
+          disconnectedAt,
+        })),
+      ).toEqual([
+        { id: "p1", connection: "disconnected", disconnectedAt: BOOT },
+        { id: "p2", connection: "disconnected", disconnectedAt: START + 1_000 },
+        { id: "p3", connection: "disconnected", disconnectedAt: BOOT },
+        { id: "p4", connection: "connected", disconnectedAt: null },
+      ]);
+      // Nothing else changes, and nothing is sent: nobody is connected yet.
+      expect(result.state).toMatchObject({
+        status: "inProgress",
+        stage: "question",
+        lastActivityAt: game.lastActivityAt,
+        stateVersion: game.stateVersion,
+      });
+      expect(result.effects.every((e) => e.type === "setTimer")).toBe(true);
+    });
+
+    it("sets the question deadline, the host transfer and the abandon timers again", () => {
+      const game = startedGame();
+      const live = game.questions[0]!;
+
+      expect(restart(game).effects).toEqual([
+        {
+          type: "setTimer",
+          at: live.endsAt! + ANSWER_GRACE_MS,
+          timer: { slot: "progress", kind: "questionDeadline", questionId: live.id },
+        },
+        {
+          type: "setTimer",
+          at: BOOT + HOST_TRANSFER_MS,
+          timer: { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: "p1" },
+        },
+        { type: "setTimer", at: BOOT + ABANDON_MS, timer: { slot: "abandon", kind: "abandon" } },
+      ]);
+    });
+
+    it("keeps an earlier drop's timing: the host's 60 seconds and the abandon timer run on", () => {
+      let game = startedGame(2);
+      game = expectOk(playerDisconnected(game, { playerId: "p1" }, ctxAt(START + 1_000))).state;
+      game = expectOk(playerDisconnected(game, { playerId: "p2" }, ctxAt(START + 2_000))).state;
+
+      const { effects } = restart(game);
+      expect(effects).toContainEqual({
+        type: "setTimer",
+        at: START + 1_000 + HOST_TRANSFER_MS,
+        timer: { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: "p1" },
+      });
+      // From when the last one dropped.
+      expect(effects).toContainEqual({
+        type: "setTimer",
+        at: START + 2_000 + ABANDON_MS,
+        timer: { slot: "abandon", kind: "abandon" },
+      });
+    });
+
+    it("waits out the rest of a reveal", () => {
+      const game = startedGame();
+      const live = game.questions[0]!;
+      const reveal = expectOk(
+        submitAnswer(
+          game,
+          { playerId: "p2", questionId: live.id, optionId: live.snapshot.correctOptionId },
+          ctxAt(START + 1_000),
+        ),
+      ).state;
+
+      expect(restart(reveal).effects[0]).toEqual({
+        type: "setTimer",
+        at: reveal.nextQuestionAt,
+        timer: { slot: "progress", kind: "revealOver" },
+      });
+    });
+
+    it("waits out the rest of a shootout intro", () => {
+      const intro = shootoutIntro();
+      const result = restart(intro, intro.lastActivityAt + 1_000);
+
+      expect(result.state.stage).toBe("shootoutIntro");
+      expect(result.effects[0]).toEqual({
+        type: "setTimer",
+        at: intro.nextQuestionAt,
+        timer: { slot: "progress", kind: "shootoutIntroOver" },
+      });
+    });
+  });
+
+  it("changes nothing in a lobby or a finished game", () => {
+    const lobby = makeLobby(3);
+    expect(restart(lobby)).toEqual({ ok: true, state: lobby, effects: [] });
+
+    const game = startedGame();
+    const finished = expectOk(endGame(game, { playerId: "p1" }, ctxAt(START + 1_000)));
+    // 0�0�0 after the host ends it means a shootout; end that too.
+    const done = expectOk(endGame(finished.state, { playerId: "p1" }, ctxAt(START + 2_000))).state;
+    expect(done.status).toBe("finished");
+    expect(restart(done)).toEqual({ ok: true, state: done, effects: [] });
   });
 });

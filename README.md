@@ -107,6 +107,13 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Every change is saved to PostgreSQL **before** it is sent to players. The database is the lasting record, used for restart recovery and results.
 - The database also guards the winning answer: only one request can change a question from `active` to `answered`.
 
+### Restart recovery (G10)
+
+- At boot, before accepting connections, the server takes back every game in progress.
+- A game nobody had touched for more than 10 minutes finishes as `serverRestart`, ranked like an abandoned game: players level at the top share the win, with no shootout. A shootout in progress is decided by the limit rule.
+- Any other game carries on. The restart dropped every socket, so everyone is marked disconnected from the boot time until their browser reconnects (the 60-second host and 10-minute abandon rules then apply as usual).
+- Every timer is set again for the time left. A question whose time ran out while the server was down closes as a timeout, with its reveal, and the game moves on.
+
 ### Room codes (G12)
 
 - 6 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no look-alikes such as 0/O or 1/I/L), made with `crypto.randomInt`.

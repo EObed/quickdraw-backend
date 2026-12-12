@@ -342,3 +342,80 @@ describe("GameManager", () => {
     logged.mockRestore();
   });
 });
+
+describe("GameManager.recover (restart recovery, G10)", () => {
+  // The rooms a server left behind, saved before it stopped: a game started at START with its first
+  // question live, and a lobby.
+  async function leftBehind() {
+    const store = memoryStore([makeLobby(3, { questionCount: 3 })]);
+    const before = new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+    await before.dispatch(ROOM, { type: "startGame", playerId: "p1", questions: makeQuestions(5) });
+    before.stop();
+    const lobby = makeLobby(2);
+    store.saved.set("lobby-1", { ...lobby, id: "lobby-1" });
+    return store;
+  }
+
+  const restartedManager = (store: ReturnType<typeof memoryStore>) =>
+    new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+
+  beforeEach(() => vi.useFakeTimers({ now: START }));
+  afterEach(() => vi.useRealTimers());
+
+  it("resumes running games with their timers, and leaves lobbies alone", async () => {
+    const store = await leftBehind();
+    vi.setSystemTime(START + 5_000);
+    const manager = restartedManager(store);
+
+    await expect(manager.recover()).resolves.toEqual({ resumed: 1, finished: 0 });
+    expect(manager.getRoom(ROOM)?.players.every((p) => p.connection === "disconnected")).toBe(true);
+    expect(manager.getRoom("lobby-1")).toBeUndefined();
+    // The question deadline, the host transfer and the abandon timers.
+    expect(manager.timerCount).toBe(3);
+    // Saved before anything else happens (write-through).
+    expect(store.saved.get(ROOM)).toBe(manager.getRoom(ROOM));
+    manager.stop();
+  });
+
+  it("closes a question whose time ran out while the server was down, then carries on", async () => {
+    const store = await leftBehind();
+    vi.setSystemTime(START + QUESTION_MS + 60_000);
+    const manager = restartedManager(store);
+
+    await manager.recover();
+    // The overdue deadline timer fires straight away.
+    await vi.advanceTimersByTimeAsync(0);
+    const room = manager.getRoom(ROOM)!;
+    expect(room.stage).toBe("reveal");
+    expect(room.questions[0]).toMatchObject({ status: "unanswered", endReason: "timeout" });
+
+    await vi.advanceTimersByTimeAsync(REVEAL_MS);
+    expect(manager.getRoom(ROOM)).toMatchObject({ stage: "question", currentQuestionIndex: 1 });
+    manager.stop();
+  });
+
+  it("finishes a game idle for more than 10 minutes", async () => {
+    const store = await leftBehind();
+    vi.setSystemTime(START + 10 * 60_000 + 1);
+    const manager = restartedManager(store);
+
+    await expect(manager.recover()).resolves.toEqual({ resumed: 0, finished: 1 });
+    expect(manager.getRoom(ROOM)).toMatchObject({ status: "finished", endReason: "serverRestart" });
+    expect(manager.timerCount).toBe(0);
+  });
+
+  it("logs a room it can't recover and carries on with the rest", async () => {
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const store = await leftBehind();
+    store.inProgressRoomIds = async () => ["missing", ROOM];
+    const manager = restartedManager(store);
+
+    await expect(manager.recover()).resolves.toEqual({ resumed: 1, finished: 0 });
+    expect(logged).toHaveBeenCalledWith(
+      { roomId: "missing", code: "roomNotFound" },
+      "recovering a game failed",
+    );
+    manager.stop();
+    logged.mockRestore();
+  });
+});

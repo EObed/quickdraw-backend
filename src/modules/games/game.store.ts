@@ -9,4 +9,6 @@ export interface GameStore {
   // Writes what changed between two states of one room, all or nothing. Throws an AppError with
   // code questionClosed or alreadyAnswered when the stored room no longer allows the change (G8).
   save(before: RoomState, after: RoomState): Promise<void>;
+  // The ids of every room with a game in progress, for restart recovery (G10).
+  inProgressRoomIds(): Promise<string[]>;
 }
