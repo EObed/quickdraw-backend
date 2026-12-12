@@ -801,6 +801,816 @@
       "options": ["3", "1", "2", "8"],
       "correctIndex": 0,
       "explanation": "An octopus has one main heart and two that pump blood through the gills."
+    },
+    {
+      "key": "general-knowledge-101",
+      "difficulty": "easy",
+      "text": "Which lizard is famous for changing colour?",
+      "options": ["Chameleon", "Iguana", "Gecko", "Komodo dragon"],
+      "correctIndex": 0,
+      "explanation": "Chameleons change colour to signal mood and control temperature."
+    },
+    {
+      "key": "general-knowledge-102",
+      "difficulty": "easy",
+      "text": "How many months of the year have 31 days?",
+      "options": ["7", "6", "5", "8"],
+      "correctIndex": 0,
+      "explanation": "January, March, May, July, August, October and December."
+    },
+    {
+      "key": "general-knowledge-103",
+      "difficulty": "easy",
+      "text": "What colour is an emerald?",
+      "options": ["Green", "Red", "Blue", "Purple"],
+      "correctIndex": 0,
+      "explanation": "Emeralds are green; rubies are red and sapphires usually blue."
+    },
+    {
+      "key": "general-knowledge-104",
+      "difficulty": "easy",
+      "text": "Which toy goes up and down on a string wound around its middle?",
+      "options": ["Yo-yo", "Kite", "Spinning top", "Frisbee"],
+      "correctIndex": 0,
+      "explanation": "A yo-yo climbs back up its string as it spins."
+    },
+    {
+      "key": "general-knowledge-105",
+      "difficulty": "easy",
+      "text": "Which direction does a compass needle point towards?",
+      "options": ["North", "South", "East", "West"],
+      "correctIndex": 0,
+      "explanation": "A compass needle lines up with Earth's magnetic field and points north."
+    },
+    {
+      "key": "general-knowledge-106",
+      "difficulty": "easy",
+      "text": "Which season comes after autumn?",
+      "options": ["Winter", "Spring", "Summer", "Monsoon"],
+      "correctIndex": 0,
+      "explanation": "The order is spring, summer, autumn, winter."
+    },
+    {
+      "key": "general-knowledge-107",
+      "difficulty": "easy",
+      "text": "How many players take part in a game of tic-tac-toe?",
+      "options": ["2", "3", "4", "1"],
+      "correctIndex": 0,
+      "explanation": "Two players take turns placing X and O."
+    },
+    {
+      "key": "general-knowledge-108",
+      "difficulty": "easy",
+      "text": "Which shape has four equal sides and four right angles?",
+      "options": ["Square", "Rectangle", "Rhombus", "Trapezium"],
+      "correctIndex": 0,
+      "explanation": "A rhombus has four equal sides too, but its angles need not be right angles."
+    },
+    {
+      "key": "general-knowledge-109",
+      "difficulty": "easy",
+      "text": "What does a caterpillar turn into?",
+      "options": ["A butterfly or moth", "A beetle", "A dragonfly", "A bee"],
+      "correctIndex": 0,
+      "explanation": "Caterpillars are the larvae of butterflies and moths."
+    },
+    {
+      "key": "general-knowledge-110",
+      "difficulty": "easy",
+      "text": "How long is a fortnight?",
+      "options": ["Two weeks", "Ten days", "One month", "Four weeks"],
+      "correctIndex": 0,
+      "explanation": "A fortnight is 14 nights, or two weeks."
+    },
+    {
+      "key": "general-knowledge-111",
+      "difficulty": "easy",
+      "text": "How many minutes are in a quarter of an hour?",
+      "options": ["15", "25", "20", "45"],
+      "correctIndex": 0,
+      "explanation": "A quarter of 60 minutes is 15."
+    },
+    {
+      "key": "general-knowledge-112",
+      "difficulty": "easy",
+      "text": "What is a baby dog called?",
+      "options": ["Puppy", "Cub", "Kit", "Calf"],
+      "correctIndex": 0,
+      "explanation": "Baby dogs are puppies."
+    },
+    {
+      "key": "general-knowledge-113",
+      "difficulty": "easy",
+      "text": "Which number does the Roman numeral X stand for?",
+      "options": ["10", "5", "100", "1"],
+      "correctIndex": 0,
+      "explanation": "X is 10, V is 5 and C is 100."
+    },
+    {
+      "key": "general-knowledge-114",
+      "difficulty": "easy",
+      "text": "In which country is the Great Wall?",
+      "options": ["China", "Japan", "Mongolia", "India"],
+      "correctIndex": 0,
+      "explanation": "The Great Wall stretches across northern China."
+    },
+    {
+      "key": "general-knowledge-115",
+      "difficulty": "easy",
+      "text": "What is the coloured part of the eye called?",
+      "options": ["Iris", "Pupil", "Retina", "Lens"],
+      "correctIndex": 0,
+      "explanation": "The iris is the coloured ring; the pupil is the dark opening in its centre."
+    },
+    {
+      "key": "general-knowledge-116",
+      "difficulty": "easy",
+      "text": "What does an hourglass measure?",
+      "options": ["Time", "Weight", "Distance", "Speed"],
+      "correctIndex": 0,
+      "explanation": "Sand runs through an hourglass in a set amount of time."
+    },
+    {
+      "key": "general-knowledge-117",
+      "difficulty": "easy",
+      "text": "What is a shape with five sides called?",
+      "options": ["Pentagon", "Hexagon", "Octagon", "Heptagon"],
+      "correctIndex": 0,
+      "explanation": "\"Penta\" means five."
+    },
+    {
+      "key": "general-knowledge-118",
+      "difficulty": "easy",
+      "text": "What is a large group of musicians playing classical music together called?",
+      "options": ["Orchestra", "Choir", "Quartet", "Duet"],
+      "correctIndex": 0,
+      "explanation": "An orchestra has strings, woodwind, brass and percussion; a choir sings."
+    },
+    {
+      "key": "general-knowledge-119",
+      "difficulty": "easy",
+      "text": "Which number do you call for emergencies in the United States?",
+      "options": ["911", "999", "000", "111"],
+      "correctIndex": 0,
+      "explanation": "911 is the US number; 999 is used in the UK and 000 in Australia."
+    },
+    {
+      "key": "general-knowledge-120",
+      "difficulty": "easy",
+      "text": "What colour are school buses traditionally in the United States?",
+      "options": ["Yellow", "Red", "Blue", "Green"],
+      "correctIndex": 0,
+      "explanation": "American school buses are painted \"school bus yellow\" to stand out."
+    },
+    {
+      "key": "general-knowledge-121",
+      "difficulty": "easy",
+      "text": "What do giant pandas mainly eat?",
+      "options": ["Bamboo", "Eucalyptus", "Grass", "Berries"],
+      "correctIndex": 0,
+      "explanation": "Bamboo makes up almost all of a giant panda's diet; koalas eat eucalyptus."
+    },
+    {
+      "key": "general-knowledge-122",
+      "difficulty": "easy",
+      "text": "In which direction does the Sun rise?",
+      "options": ["East", "West", "North", "South"],
+      "correctIndex": 0,
+      "explanation": "Earth spins towards the east, so the Sun rises in the east."
+    },
+    {
+      "key": "general-knowledge-123",
+      "difficulty": "easy",
+      "text": "What is a dome-shaped house made of snow blocks called?",
+      "options": ["Igloo", "Yurt", "Teepee", "Chalet"],
+      "correctIndex": 0,
+      "explanation": "Igloos are built from blocks of packed snow."
+    },
+    {
+      "key": "general-knowledge-124",
+      "difficulty": "easy",
+      "text": "Which is heavier: a kilogram of feathers or a kilogram of bricks?",
+      "options": ["They weigh the same", "The bricks", "The feathers", "It depends on the bricks"],
+      "correctIndex": 0,
+      "explanation": "A kilogram is a kilogram, whatever it is made of."
+    },
+    {
+      "key": "general-knowledge-125",
+      "difficulty": "easy",
+      "text": "What is a book of maps called?",
+      "options": ["Atlas", "Almanac", "Encyclopedia", "Thesaurus"],
+      "correctIndex": 0,
+      "explanation": "An atlas is a collection of maps."
+    },
+    {
+      "key": "general-knowledge-126",
+      "difficulty": "easy",
+      "text": "Which device do astronomers use to look at faraway stars?",
+      "options": ["Telescope", "Microscope", "Periscope", "Kaleidoscope"],
+      "correctIndex": 0,
+      "explanation": "Telescopes gather light from distant objects."
+    },
+    {
+      "key": "general-knowledge-127",
+      "difficulty": "easy",
+      "text": "Which animal is famous for its long trunk?",
+      "options": ["Elephant", "Rhinoceros", "Hippopotamus", "Giraffe"],
+      "correctIndex": 0,
+      "explanation": "An elephant's trunk is its nose and upper lip joined together."
+    },
+    {
+      "key": "general-knowledge-128",
+      "difficulty": "easy",
+      "text": "How many corners does a cube have?",
+      "options": ["8", "6", "12", "4"],
+      "correctIndex": 0,
+      "explanation": "A cube has 8 corners, 6 faces and 12 edges."
+    },
+    {
+      "key": "general-knowledge-129",
+      "difficulty": "easy",
+      "text": "What is the yellow part of an egg called?",
+      "options": ["Yolk", "Shell", "Membrane", "Albumen"],
+      "correctIndex": 0,
+      "explanation": "The yolk is the yellow part; the albumen is the white."
+    },
+    {
+      "key": "general-knowledge-130",
+      "difficulty": "easy",
+      "text": "Which organ pumps blood around the body?",
+      "options": ["Heart", "Lungs", "Liver", "Kidneys"],
+      "correctIndex": 0,
+      "explanation": "The heart pumps blood through the blood vessels."
+    },
+    {
+      "key": "general-knowledge-131",
+      "difficulty": "medium",
+      "text": "How many hours are in a week?",
+      "options": ["168", "144", "172", "120"],
+      "correctIndex": 0,
+      "explanation": "7 days × 24 hours = 168 hours."
+    },
+    {
+      "key": "general-knowledge-132",
+      "difficulty": "medium",
+      "text": "What is 15% of 200?",
+      "options": ["30", "15", "20", "45"],
+      "correctIndex": 0,
+      "explanation": "10% of 200 is 20 and 5% is 10, so 15% is 30."
+    },
+    {
+      "key": "general-knowledge-133",
+      "difficulty": "medium",
+      "text": "What is the longest day of the year called?",
+      "options": ["Summer solstice", "Spring equinox", "Winter solstice", "Autumn equinox"],
+      "correctIndex": 0,
+      "explanation": "The summer solstice has the most daylight of the year."
+    },
+    {
+      "key": "general-knowledge-134",
+      "difficulty": "medium",
+      "text": "What is the stick an orchestra's conductor uses called?",
+      "options": ["Baton", "Wand", "Rod", "Staff"],
+      "correctIndex": 0,
+      "explanation": "Conductors use a baton to beat time."
+    },
+    {
+      "key": "general-knowledge-135",
+      "difficulty": "medium",
+      "text": "Which European country is shaped like a boot?",
+      "options": ["Italy", "Greece", "Portugal", "Croatia"],
+      "correctIndex": 0,
+      "explanation": "Italy's peninsula looks like a boot kicking Sicily."
+    },
+    {
+      "key": "general-knowledge-136",
+      "difficulty": "medium",
+      "text": "What is the currency of the United Kingdom called?",
+      "options": ["Pound sterling", "Euro", "Krone", "Franc"],
+      "correctIndex": 0,
+      "explanation": "The UK uses the pound sterling, not the euro."
+    },
+    {
+      "key": "general-knowledge-137",
+      "difficulty": "medium",
+      "text": "What is the currency of Switzerland?",
+      "options": ["Swiss franc", "Euro", "Krone", "Lira"],
+      "correctIndex": 0,
+      "explanation": "Switzerland is not in the EU and uses the Swiss franc."
+    },
+    {
+      "key": "general-knowledge-138",
+      "difficulty": "medium",
+      "text": "How many strings does a violin have?",
+      "options": ["4", "5", "6", "3"],
+      "correctIndex": 0,
+      "explanation": "A violin has four strings, tuned G, D, A and E."
+    },
+    {
+      "key": "general-knowledge-139",
+      "difficulty": "medium",
+      "text": "Which invention is Alexander Graham Bell best known for?",
+      "options": ["Telephone", "Light bulb", "Radio", "Television"],
+      "correctIndex": 0,
+      "explanation": "Bell received the first US patent for the telephone in 1876."
+    },
+    {
+      "key": "general-knowledge-140",
+      "difficulty": "medium",
+      "text": "Who made the first powered aeroplane flight, in 1903?",
+      "options": [
+        "The Wright brothers",
+        "The Lumière brothers",
+        "The Montgolfier brothers",
+        "The Grimm brothers"
+      ],
+      "correctIndex": 0,
+      "explanation": "Orville and Wilbur Wright flew at Kitty Hawk, North Carolina."
+    },
+    {
+      "key": "general-knowledge-141",
+      "difficulty": "medium",
+      "text": "How many years does a silver jubilee celebrate?",
+      "options": ["25", "10", "50", "40"],
+      "correctIndex": 0,
+      "explanation": "Silver is 25 years, golden 50 and diamond 60."
+    },
+    {
+      "key": "general-knowledge-142",
+      "difficulty": "medium",
+      "text": "Which bone protects the brain?",
+      "options": ["Skull", "Pelvis", "Sternum", "Scapula"],
+      "correctIndex": 0,
+      "explanation": "The skull, or cranium, encloses the brain."
+    },
+    {
+      "key": "general-knowledge-143",
+      "difficulty": "medium",
+      "text": "How many chambers does the human heart have?",
+      "options": ["4", "2", "3", "6"],
+      "correctIndex": 0,
+      "explanation": "Two atria and two ventricles."
+    },
+    {
+      "key": "general-knowledge-144",
+      "difficulty": "medium",
+      "text": "What is normal human body temperature in degrees Celsius?",
+      "options": ["37 °C", "35 °C", "39 °C", "41 °C"],
+      "correctIndex": 0,
+      "explanation": "Normal body temperature is about 37 °C (98.6 °F)."
+    },
+    {
+      "key": "general-knowledge-145",
+      "difficulty": "medium",
+      "text": "Which organs filter the blood to make urine?",
+      "options": ["Kidneys", "Liver", "Spleen", "Pancreas"],
+      "correctIndex": 0,
+      "explanation": "The two kidneys filter waste out of the blood."
+    },
+    {
+      "key": "general-knowledge-146",
+      "difficulty": "medium",
+      "text": "Leaving out the skin, which is the biggest organ in the body?",
+      "options": ["Liver", "Heart", "Brain", "Stomach"],
+      "correctIndex": 0,
+      "explanation": "The liver is the largest internal organ; the skin is the largest overall."
+    },
+    {
+      "key": "general-knowledge-147",
+      "difficulty": "medium",
+      "text": "Which ship carried the Pilgrims to America in 1620?",
+      "options": ["Mayflower", "Santa María", "Endeavour", "Beagle"],
+      "correctIndex": 0,
+      "explanation": "The Mayflower sailed from Plymouth, England, to Massachusetts."
+    },
+    {
+      "key": "general-knowledge-148",
+      "difficulty": "medium",
+      "text": "In which city is the Colosseum?",
+      "options": ["Rome", "Athens", "Istanbul", "Naples"],
+      "correctIndex": 0,
+      "explanation": "The Colosseum is an ancient amphitheatre in Rome."
+    },
+    {
+      "key": "general-knowledge-149",
+      "difficulty": "medium",
+      "text": "In which city is the Taj Mahal?",
+      "options": ["Agra", "Delhi", "Mumbai", "Jaipur"],
+      "correctIndex": 0,
+      "explanation": "The Taj Mahal stands in Agra, in northern India."
+    },
+    {
+      "key": "general-knowledge-150",
+      "difficulty": "medium",
+      "text": "How many stripes are on the flag of the United States?",
+      "options": ["13", "50", "12", "15"],
+      "correctIndex": 0,
+      "explanation": "The 13 stripes stand for the original 13 colonies."
+    },
+    {
+      "key": "general-knowledge-151",
+      "difficulty": "medium",
+      "text": "Which country's flag is a red circle on a white background?",
+      "options": ["Japan", "Bangladesh", "South Korea", "China"],
+      "correctIndex": 0,
+      "explanation": "Japan's flag shows the rising sun; Bangladesh's red circle is on green."
+    },
+    {
+      "key": "general-knowledge-152",
+      "difficulty": "medium",
+      "text": "Roughly how many metres are in a mile?",
+      "options": ["1,609", "1,000", "1,500", "2,000"],
+      "correctIndex": 0,
+      "explanation": "A mile is about 1,609 metres."
+    },
+    {
+      "key": "general-knowledge-153",
+      "difficulty": "medium",
+      "text": "How many feet are in a yard?",
+      "options": ["3", "2", "4", "12"],
+      "correctIndex": 0,
+      "explanation": "A yard is 3 feet, or 36 inches."
+    },
+    {
+      "key": "general-knowledge-154",
+      "difficulty": "medium",
+      "text": "Which card game is also called twenty-one?",
+      "options": ["Blackjack", "Poker", "Rummy", "Bridge"],
+      "correctIndex": 0,
+      "explanation": "In blackjack you try to reach 21 without going over."
+    },
+    {
+      "key": "general-knowledge-155",
+      "difficulty": "medium",
+      "text": "In a standard deck of cards, how many cards are in each suit?",
+      "options": ["13", "12", "14", "10"],
+      "correctIndex": 0,
+      "explanation": "Each suit runs from ace to king: 13 cards."
+    },
+    {
+      "key": "general-knowledge-156",
+      "difficulty": "medium",
+      "text": "Which country issued the first adhesive postage stamp, the Penny Black?",
+      "options": ["United Kingdom", "France", "United States", "Germany"],
+      "correctIndex": 0,
+      "explanation": "Britain issued the Penny Black in 1840."
+    },
+    {
+      "key": "general-knowledge-157",
+      "difficulty": "medium",
+      "text": "What is a baby goat called?",
+      "options": ["Kid", "Lamb", "Foal", "Calf"],
+      "correctIndex": 0,
+      "explanation": "Young goats are kids; young sheep are lambs."
+    },
+    {
+      "key": "general-knowledge-158",
+      "difficulty": "medium",
+      "text": "What is a male duck called?",
+      "options": ["Drake", "Gander", "Cob", "Buck"],
+      "correctIndex": 0,
+      "explanation": "A male duck is a drake; a gander is a male goose and a cob a male swan."
+    },
+    {
+      "key": "general-knowledge-159",
+      "difficulty": "medium",
+      "text": "What is a female fox called?",
+      "options": ["Vixen", "Doe", "Sow", "Hen"],
+      "correctIndex": 0,
+      "explanation": "Female foxes are vixens; males are dogs or tods."
+    },
+    {
+      "key": "general-knowledge-160",
+      "difficulty": "medium",
+      "text": "What do bees collect from flowers to make honey?",
+      "options": ["Nectar", "Sap", "Dew", "Resin"],
+      "correctIndex": 0,
+      "explanation": "Bees turn sugary nectar into honey."
+    },
+    {
+      "key": "general-knowledge-161",
+      "difficulty": "medium",
+      "text": "What is the Japanese art of growing miniature trees called?",
+      "options": ["Bonsai", "Ikebana", "Origami", "Kintsugi"],
+      "correctIndex": 0,
+      "explanation": "Bonsai keeps trees small by pruning roots and branches."
+    },
+    {
+      "key": "general-knowledge-162",
+      "difficulty": "medium",
+      "text": "What does \"RSVP\" on an invitation ask you to do?",
+      "options": ["Reply", "Bring a gift", "Dress formally", "Arrive early"],
+      "correctIndex": 0,
+      "explanation": "RSVP is French: \"répondez s'il vous plaît\", please reply."
+    },
+    {
+      "key": "general-knowledge-163",
+      "difficulty": "medium",
+      "text": "What does \"e.g.\" mean?",
+      "options": ["For example", "That is", "And so on", "Note well"],
+      "correctIndex": 0,
+      "explanation": "\"e.g.\" is Latin exempli gratia; \"i.e.\" means \"that is\"."
+    },
+    {
+      "key": "general-knowledge-164",
+      "difficulty": "medium",
+      "text": "How many years make a score?",
+      "options": ["20", "10", "12", "50"],
+      "correctIndex": 0,
+      "explanation": "A score is 20, as in \"four score and seven years ago\"."
+    },
+    {
+      "key": "general-knowledge-165",
+      "difficulty": "medium",
+      "text": "Which country is famous for windmills, tulips and clogs?",
+      "options": ["Netherlands", "Belgium", "Denmark", "Switzerland"],
+      "correctIndex": 0,
+      "explanation": "All three are symbols of the Netherlands."
+    },
+    {
+      "key": "general-knowledge-166",
+      "difficulty": "medium",
+      "text": "What is the most common letter in written English?",
+      "options": ["E", "A", "T", "S"],
+      "correctIndex": 0,
+      "explanation": "E is the most frequent letter in English text."
+    },
+    {
+      "key": "general-knowledge-167",
+      "difficulty": "medium",
+      "text": "In which Italian city is the famous leaning tower?",
+      "options": ["Pisa", "Florence", "Venice", "Milan"],
+      "correctIndex": 0,
+      "explanation": "The bell tower of Pisa began to lean while it was being built."
+    },
+    {
+      "key": "general-knowledge-168",
+      "difficulty": "medium",
+      "text": "What heavy object is dropped to stop a ship drifting?",
+      "options": ["Anchor", "Rudder", "Mast", "Keel"],
+      "correctIndex": 0,
+      "explanation": "An anchor digs into the seabed to hold a ship in place."
+    },
+    {
+      "key": "general-knowledge-169",
+      "difficulty": "medium",
+      "text": "On a ship, what is the left side called when facing forward?",
+      "options": ["Port", "Starboard", "Bow", "Stern"],
+      "correctIndex": 0,
+      "explanation": "Port is left, starboard is right, the bow is the front and the stern the back."
+    },
+    {
+      "key": "general-knowledge-170",
+      "difficulty": "medium",
+      "text": "What is the fear of enclosed spaces called?",
+      "options": ["Claustrophobia", "Arachnophobia", "Acrophobia", "Agoraphobia"],
+      "correctIndex": 0,
+      "explanation": "Claustrophobia comes from the Latin \"claustrum\", a closed place."
+    },
+    {
+      "key": "general-knowledge-171",
+      "difficulty": "medium",
+      "text": "Which traditional Japanese garment is worn with a sash called an obi?",
+      "options": ["Kimono", "Poncho", "Kaftan", "Hanbok"],
+      "correctIndex": 0,
+      "explanation": "The kimono is tied with an obi; the hanbok is Korean."
+    },
+    {
+      "key": "general-knowledge-172",
+      "difficulty": "medium",
+      "text": "What is the long draped garment worn by many women in India called?",
+      "options": ["Sari", "Poncho", "Kaftan", "Hanbok"],
+      "correctIndex": 0,
+      "explanation": "A sari is a long piece of cloth wrapped and draped around the body."
+    },
+    {
+      "key": "general-knowledge-173",
+      "difficulty": "medium",
+      "text": "How many arms does a typical starfish have?",
+      "options": ["5", "6", "8", "4"],
+      "correctIndex": 0,
+      "explanation": "Most starfish have five arms, though some species have many more."
+    },
+    {
+      "key": "general-knowledge-174",
+      "difficulty": "medium",
+      "text": "On which date is Halloween celebrated?",
+      "options": ["31 October", "1 November", "31 December", "30 April"],
+      "correctIndex": 0,
+      "explanation": "Halloween is the eve of All Saints' Day, 1 November."
+    },
+    {
+      "key": "general-knowledge-175",
+      "difficulty": "medium",
+      "text": "How many lines are on a standard music staff?",
+      "options": ["5", "4", "6", "7"],
+      "correctIndex": 0,
+      "explanation": "Music is written on a staff of five lines."
+    },
+    {
+      "key": "general-knowledge-176",
+      "difficulty": "medium",
+      "text": "At what temperature does water freeze in degrees Fahrenheit?",
+      "options": ["32 °F", "0 °F", "100 °F", "212 °F"],
+      "correctIndex": 0,
+      "explanation": "Water freezes at 32 °F and boils at 212 °F."
+    },
+    {
+      "key": "general-knowledge-177",
+      "difficulty": "medium",
+      "text": "Which prizes, founded by a Swedish inventor, are awarded each year for peace, literature and science?",
+      "options": ["Nobel Prizes", "Pulitzer Prizes", "Booker Prizes", "Fields Medals"],
+      "correctIndex": 0,
+      "explanation": "Alfred Nobel, the inventor of dynamite, left his fortune to fund them."
+    },
+    {
+      "key": "general-knowledge-178",
+      "difficulty": "medium",
+      "text": "Which city is nicknamed the Big Apple?",
+      "options": ["New York City", "Chicago", "Los Angeles", "Boston"],
+      "correctIndex": 0,
+      "explanation": "New York City has been called the Big Apple since the 1920s."
+    },
+    {
+      "key": "general-knowledge-179",
+      "difficulty": "medium",
+      "text": "Which US city is nicknamed the Windy City?",
+      "options": ["Chicago", "Boston", "Seattle", "Detroit"],
+      "correctIndex": 0,
+      "explanation": "Chicago, on the shore of Lake Michigan, is the Windy City."
+    },
+    {
+      "key": "general-knowledge-180",
+      "difficulty": "medium",
+      "text": "Which unit is used to measure electrical power?",
+      "options": ["Watt", "Volt", "Ampere", "Ohm"],
+      "correctIndex": 0,
+      "explanation": "Power is measured in watts, named after James Watt."
+    },
+    {
+      "key": "general-knowledge-181",
+      "difficulty": "hard",
+      "text": "How many points is the letter Q worth in English-language Scrabble?",
+      "options": ["10", "8", "5", "12"],
+      "correctIndex": 0,
+      "explanation": "Q and Z are the highest-scoring tiles, at 10 points each."
+    },
+    {
+      "key": "general-knowledge-182",
+      "difficulty": "hard",
+      "text": "How many years did the Hundred Years' War actually last?",
+      "options": ["116", "100", "99", "124"],
+      "correctIndex": 0,
+      "explanation": "It ran from 1337 to 1453."
+    },
+    {
+      "key": "general-knowledge-183",
+      "difficulty": "hard",
+      "text": "What is a young swan called?",
+      "options": ["Cygnet", "Gosling", "Duckling", "Eaglet"],
+      "correctIndex": 0,
+      "explanation": "Young swans are cygnets; young geese are goslings."
+    },
+    {
+      "key": "general-knowledge-184",
+      "difficulty": "hard",
+      "text": "In music notation, what is the symbol that raises a note by a semitone called?",
+      "options": ["Sharp", "Flat", "Natural", "Clef"],
+      "correctIndex": 0,
+      "explanation": "A sharp raises a note by a semitone and a flat lowers it."
+    },
+    {
+      "key": "general-knowledge-185",
+      "difficulty": "hard",
+      "text": "What is the smooth area of skin between the eyebrows called?",
+      "options": ["Glabella", "Philtrum", "Septum", "Uvula"],
+      "correctIndex": 0,
+      "explanation": "The glabella is the space between the eyebrows, above the nose."
+    },
+    {
+      "key": "general-knowledge-186",
+      "difficulty": "hard",
+      "text": "What is the groove between the nose and the upper lip called?",
+      "options": ["Philtrum", "Glabella", "Septum", "Uvula"],
+      "correctIndex": 0,
+      "explanation": "The philtrum is the vertical groove above the upper lip."
+    },
+    {
+      "key": "general-knowledge-187",
+      "difficulty": "hard",
+      "text": "Which country was called Siam until 1939?",
+      "options": ["Thailand", "Cambodia", "Laos", "Myanmar"],
+      "correctIndex": 0,
+      "explanation": "Siam was renamed Thailand in 1939."
+    },
+    {
+      "key": "general-knowledge-188",
+      "difficulty": "hard",
+      "text": "Which country was known to the West as Persia until 1935?",
+      "options": ["Iran", "Iraq", "Turkey", "Afghanistan"],
+      "correctIndex": 0,
+      "explanation": "Persia asked other countries to call it Iran from 1935."
+    },
+    {
+      "key": "general-knowledge-189",
+      "difficulty": "hard",
+      "text": "Which unit of length is equal to 1,760 yards?",
+      "options": ["Mile", "Furlong", "League", "Chain"],
+      "correctIndex": 0,
+      "explanation": "A mile is 1,760 yards; a furlong is 220."
+    },
+    {
+      "key": "general-knowledge-190",
+      "difficulty": "hard",
+      "text": "How many furlongs are in a mile?",
+      "options": ["8", "10", "4", "12"],
+      "correctIndex": 0,
+      "explanation": "A furlong is an eighth of a mile, 220 yards."
+    },
+    {
+      "key": "general-knowledge-191",
+      "difficulty": "hard",
+      "text": "How many years of marriage does a ruby wedding anniversary mark?",
+      "options": ["40", "30", "35", "45"],
+      "correctIndex": 0,
+      "explanation": "Ruby is 40 years; pearl is 30."
+    },
+    {
+      "key": "general-knowledge-192",
+      "difficulty": "hard",
+      "text": "Vermilion is a shade of which colour?",
+      "options": ["Red", "Green", "Blue", "Yellow"],
+      "correctIndex": 0,
+      "explanation": "Vermilion is a bright red, first made from the mineral cinnabar."
+    },
+    {
+      "key": "general-knowledge-193",
+      "difficulty": "hard",
+      "text": "In which year did euro notes and coins first go into circulation?",
+      "options": ["2002", "1999", "2000", "2004"],
+      "correctIndex": 0,
+      "explanation": "The euro launched for banks in 1999; notes and coins followed on 1 January 2002."
+    },
+    {
+      "key": "general-knowledge-194",
+      "difficulty": "hard",
+      "text": "What is a speech praising someone who has died called?",
+      "options": ["Eulogy", "Elegy", "Obituary", "Epitaph"],
+      "correctIndex": 0,
+      "explanation": "A eulogy is spoken; an elegy is a poem and an epitaph is written on a grave."
+    },
+    {
+      "key": "general-knowledge-195",
+      "difficulty": "hard",
+      "text": "What is a googol?",
+      "options": [
+        "1 followed by 100 zeros",
+        "1 followed by 1,000 zeros",
+        "1 followed by 50 zeros",
+        "1 followed by 10 zeros"
+      ],
+      "correctIndex": 0,
+      "explanation": "A googol is 10 to the power of 100."
+    },
+    {
+      "key": "general-knowledge-196",
+      "difficulty": "hard",
+      "text": "What is the side of a coin with the main design, usually a head, called?",
+      "options": ["Obverse", "Reverse", "Edge", "Rim"],
+      "correctIndex": 0,
+      "explanation": "The obverse is the \"heads\" side; the reverse is \"tails\"."
+    },
+    {
+      "key": "general-knowledge-197",
+      "difficulty": "hard",
+      "text": "What is the spoken distress call used over radio by ships and aircraft?",
+      "options": ["Mayday", "Pan-pan", "Sécurité", "Roger"],
+      "correctIndex": 0,
+      "explanation": "Mayday means life-threatening danger; pan-pan is urgent but not life-threatening."
+    },
+    {
+      "key": "general-knowledge-198",
+      "difficulty": "hard",
+      "text": "What is the inability to recognise people's faces called?",
+      "options": ["Prosopagnosia", "Synaesthesia", "Aphasia", "Dyslexia"],
+      "correctIndex": 0,
+      "explanation": "Prosopagnosia is also called face blindness."
+    },
+    {
+      "key": "general-knowledge-199",
+      "difficulty": "hard",
+      "text": "When measuring a horse's height, how many inches is one hand?",
+      "options": ["4", "6", "3", "5"],
+      "correctIndex": 0,
+      "explanation": "A hand is 4 inches, based on the width of a human hand."
+    },
+    {
+      "key": "general-knowledge-200",
+      "difficulty": "hard",
+      "text": "Which is the only US state whose name has just one syllable?",
+      "options": ["Maine", "Utah", "Iowa", "Ohio"],
+      "correctIndex": 0,
+      "explanation": "Maine is the only one-syllable state name."
     }
   ]
 }
