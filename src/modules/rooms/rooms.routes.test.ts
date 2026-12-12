@@ -336,6 +336,31 @@ describe("rate limits (one IP per test)", () => {
   });
 });
 
+describe("security review fixes (7c)", () => {
+  it("allows 60 socket-ticket requests per minute per IP, counting bad tokens", async () => {
+    const send = () =>
+      request(app)
+        .post("/api/rooms/ZZZZZZ/socket-ticket")
+        .set("X-Forwarded-For", "192.0.2.4")
+        .set("Authorization", `Bearer ${"x".repeat(43)}`);
+    for (let i = 0; i < 60; i++) expect((await send()).status).toBe(401);
+
+    expect((await send()).status).toBe(429);
+  });
+
+  it("allows 60 category lists per minute per IP", async () => {
+    const send = () => request(app).get("/api/categories").set("X-Forwarded-For", "192.0.2.5");
+    for (let i = 0; i < 60; i++) expect((await send()).status).toBe(200);
+
+    expect((await send()).status).toBe(429);
+  });
+
+  it("doesn't say which framework it runs on", async () => {
+    const res = await get("/api/health");
+    expect(res.headers["x-powered-by"]).toBeUndefined();
+  });
+});
+
 describe("rate limits behind the Next.js server", () => {
   // Every request comes from the same server IP, like the Next.js server calling for its players.
   const SERVER_IP = "192.0.2.50";

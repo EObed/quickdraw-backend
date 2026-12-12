@@ -155,6 +155,25 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - The 10th refused event within 10 seconds disconnects the socket.
 - Every refused action is logged as `action refused` with the room, player, event and reason code, never the payload.
 
+### Security review (§17, G13–G18), signed off 2026-12-12
+
+| Check                                                                     | Status                                                                                                                    |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Zod on every REST body and socket payload                                 | ✅ Strict schemas: unknown keys are refused (422 / `validationError`). Environment checked at boot.                       |
+| Sockets authenticated                                                     | ✅ Single-use 60 s ticket only; the token is never accepted in the handshake (G13). One live socket per player (G15).     |
+| Host-only actions checked on the server                                   | ✅ The engine checks start and end.                                                                                       |
+| No trusted client fields (playerId, score, isHost, correct, winner, time) | ✅ The player comes from the ticket or token; scores, correctness and timing are server-side.                             |
+| Correct answers hidden until the question ends                            | ✅ Strict message schemas and 300 random games checked on every step.                                                     |
+| Parameterized database access                                             | ✅ Prisma only; the two raw queries are tagged templates (no `Unsafe`).                                                   |
+| Tokens and tickets never logged or stored raw                             | ✅ HMAC hashes only; the logger hides them (tested).                                                                      |
+| Rate limits (G16)                                                         | ✅ Create, join, lobby, results, categories, tickets (per IP and per player), and per-socket buckets.                     |
+| CORS / Socket.IO origin                                                   | ✅ `FRONTEND_ORIGIN` only; must be `https://` in production.                                                              |
+| Error contract (G18)                                                      | ✅ One envelope everywhere; no internals in replies.                                                                      |
+| Server stays up when a handler fails                                      | ✅ Fixed in the review: socket handlers are guarded and game actions turn unexpected errors into `internalError`.         |
+| Production setup                                                          | ✅ Fixed in the review: the server won't start in production without `FRONTEND_PROXY_SECRET` and an https frontend.       |
+| Dependencies                                                              | ✅ `pnpm audit`: no known vulnerabilities (2026-12-12).                                                                   |
+| Accepted                                                                  | Socket handshake attempts aren't rate-limited (a bad ticket costs one in-memory hash). HTTPS comes from Render (Phase 8). |
+
 ### Changes from the guide
 
 | Topic                       | Guide says                                                               | QuickDraw decision                                                                                                                                                                                                                                                                               |

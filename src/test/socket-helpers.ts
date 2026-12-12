@@ -1,6 +1,7 @@
 // A real Socket.IO server on a free port, for tests that connect real clients. Call useSocketServer()
 // at the top of a test file: it sets up before each test and tears down after. With `rest: true`
-// the real Express app is served on the same port, as in production.
+// the real Express app is served on the same port, as in production; `games` swaps in another
+// GameManager (by default the app's own).
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,13 +10,17 @@ import { afterEach, beforeEach } from "vitest";
 import { app } from "../app.js";
 import { prisma } from "../db/prisma.js";
 import { liveGames, setDelivery } from "../modules/game-store/live-games.js";
+import type { GameManager } from "../modules/games/game.manager.js";
 import { SocketTicketStore, socketTickets } from "../modules/players/socket-tickets.js";
 import { createRoom, joinRoom } from "../modules/rooms/rooms.service.js";
 import { createRoomBodySchema, joinRoomBodySchema } from "../shared/rooms.js";
 import { createSocketServer, type GameServer } from "../sockets/socket-server.js";
 import { resetGameData } from "./helpers.js";
 
-export function useSocketServer({ rest = false }: { rest?: boolean } = {}) {
+export function useSocketServer({
+  rest = false,
+  games,
+}: { rest?: boolean; games?: () => GameManager } = {}) {
   const server = {
     // The ticket store's clock: a test moves it to make tickets expire (not with `rest`).
     now: Date.now(),
@@ -63,7 +68,7 @@ export function useSocketServer({ rest = false }: { rest?: boolean } = {}) {
     // With REST, tickets come from the real route, so the server must check them in the same store.
     server.tickets = rest ? socketTickets : new SocketTicketStore(() => server.now);
     const httpServer = rest ? createServer(app) : createServer();
-    const sockets = createSocketServer(httpServer, { tickets: server.tickets });
+    const sockets = createSocketServer(httpServer, { tickets: server.tickets, games: games?.() });
     server.io = sockets.io;
     // The app's one GameManager sends its messages through this server.
     setDelivery(sockets.deliver);

@@ -335,9 +335,10 @@ describe("GameManager", () => {
     });
 
     await vi.advanceTimersByTimeAsync(QUESTION_MS + ANSWER_GRACE_MS);
+    // Caught inside the room's queue, like any action that fails unexpectedly.
     expect(logged).toHaveBeenCalledWith(
-      expect.objectContaining({ roomId: ROOM, timer: "questionDeadline" }),
-      "timer action failed",
+      expect.objectContaining({ roomId: ROOM, action: "timerFired" }),
+      "game action failed",
     );
 
     // The failure didn't jam the room's queue: the next action still runs.
@@ -654,5 +655,62 @@ describe("GameManager.start (questions picked in the queue)", () => {
     expect(result).toMatchObject({ ok: false, code: "notEnoughQuestions" });
     expect(!result.ok && result.message).toContain("4 available");
     expect(manager.getRoom(ROOM)?.status).toBe("waiting");
+  });
+});
+
+describe("GameManager when something fails unexpectedly", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("replies internalError if the database can't load the room, and works again once it can", async () => {
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const store = memoryStore([makeLobby(3, { questionCount: 3 })]);
+    const realLoad = store.load;
+    store.load = async () => {
+      throw new Error("database unreachable");
+    };
+    const manager = new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+
+    await expect(manager.dispatch(ROOM, { type: "leave", playerId: "p3" })).resolves.toEqual({
+      ok: false,
+      code: "internalError",
+    });
+    expect(logged).toHaveBeenCalledWith(
+      expect.objectContaining({ roomId: ROOM, action: "leave" }),
+      "game action failed",
+    );
+
+    store.load = realLoad;
+    await expect(manager.dispatch(ROOM, { type: "leave", playerId: "p3" })).resolves.toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("replies internalError if the questions can't be read, and the lobby stays open", async () => {
+    vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const manager = new GameManager({
+      store: memoryStore([makeLobby(3, { questionCount: 3 })]),
+      deliver: () => {},
+      allowSoloStart: false,
+    });
+
+    const result = await manager.start(ROOM, "p1", async () => {
+      throw new Error("database unreachable");
+    });
+
+    expect(result).toEqual({ ok: false, code: "internalError" });
+    expect(manager.getRoom(ROOM)?.status).toBe("waiting");
+  });
+
+  it("still passes a join's own refusal (an AppError) to the caller", async () => {
+    const manager = new GameManager({
+      store: memoryStore([makeLobby(2)]),
+      deliver: () => {},
+      allowSoloStart: false,
+    });
+    await expect(
+      manager.join(ROOM, async () => {
+        throw new AppError("roomFull");
+      }),
+    ).rejects.toMatchObject({ code: "roomFull" });
   });
 });

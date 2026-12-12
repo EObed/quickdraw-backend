@@ -99,7 +99,7 @@ export class GameManager {
   // engine or the save says no, nothing changes and the caller gets the error (Phase 5 sends it back
   // as the acknowledgement, G18).
   dispatch(roomId: string, action: EngineAction): Promise<EngineResult> {
-    return this.queue.run(roomId, () => this.run(roomId, action));
+    return this.inQueue(roomId, action.type, () => this.run(roomId, action));
   }
 
   // A new player joins a lobby (G2), in the room's queue so a join and a start can never overlap
@@ -110,7 +110,7 @@ export class GameManager {
     roomId: string,
     savePlayer: () => Promise<{ id: string; displayName: string; joinOrder: number }>,
   ): Promise<EngineResult> {
-    return this.queue.run(roomId, async (): Promise<EngineResult> => {
+    return this.inQueue(roomId, "join", async () => {
       const state = await this.load(roomId);
       if (!state) return { ok: false, code: "roomNotFound" };
       if (state.status !== "waiting") return { ok: false, code: "gameAlreadyStarted" };
@@ -127,13 +127,33 @@ export class GameManager {
     playerId: string,
     pickQuestions: (settings: GameSettings, count: number) => Promise<SourceQuestion[]>,
   ): Promise<EngineResult> {
-    return this.queue.run(roomId, async (): Promise<EngineResult> => {
+    return this.inQueue(roomId, "startGame", async () => {
       const state = await this.load(roomId);
       if (!state) return { ok: false, code: "roomNotFound" };
       const refusal = startRefusal(state, playerId, this.context());
       if (refusal) return refusal;
       const questions = await pickQuestions(state.settings, questionsToPick(state.settings));
       return this.run(roomId, { type: "startGame", playerId, questions });
+    });
+  }
+
+  // Runs a task in the room's queue. An unexpected error, such as the database being briefly
+  // unreachable, becomes internalError for this one action instead of a thrown error, so no caller
+  // (a socket handler, a timer) can bring the server down with it. The AppErrors join's savePlayer
+  // throws on purpose (roomFull, nameTaken) still reach the caller.
+  private inQueue(
+    roomId: string,
+    action: string,
+    task: () => Promise<EngineResult>,
+  ): Promise<EngineResult> {
+    return this.queue.run(roomId, async (): Promise<EngineResult> => {
+      try {
+        return await task();
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        logger.error({ err: error, roomId, action }, "game action failed");
+        return { ok: false, code: "internalError" };
+      }
     });
   }
 

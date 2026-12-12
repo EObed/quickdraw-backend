@@ -12,6 +12,7 @@ import {
   createRoomLimiter,
   joinRoomLimiter,
   lobbyLimiter,
+  socketTicketIpLimiter,
   socketTicketLimiter,
 } from "../../middleware/rate-limit.js";
 import { playerFromAuthHeader, requirePlayer } from "../../middleware/require-player.js";
@@ -59,6 +60,7 @@ roomsRouter.get("/rooms/:code", lobbyLimiter, async (req, res) => {
 // player's token; the browser never sees the token. No body.
 roomsRouter.post(
   "/rooms/:code/socket-ticket",
+  socketTicketIpLimiter,
   requirePlayer,
   socketTicketLimiter,
   async (req, res) => {

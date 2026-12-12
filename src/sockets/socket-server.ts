@@ -84,6 +84,18 @@ export function createSocketServer(
     const reply = (event: string, result: EngineResult) =>
       result.ok ? ({ ok: true, data: null } as const) : refuse(event, result.code, result.message);
 
+    // Runs a handler's work. Socket.IO doesn't catch a failed async handler, and Node exits on an
+    // uncaught failure, so one bad event could end every game on the server. Anything unexpected is
+    // logged and this player alone gets internalError.
+    const guard = async (event: string, ack: unknown, work: () => Promise<void>) => {
+      try {
+        await work();
+      } catch (error) {
+        logger.error({ err: error, roomId, playerId, event }, "socket handler failed");
+        if (typeof ack === "function") ack(failure("internalError"));
+      }
+    };
+
     // Rate limits (G16), before any handler runs. A refused event gets rateLimited; a repeat
     // offender is disconnected.
     const limiter = new SocketLimiter();
@@ -101,56 +113,66 @@ export function createSocketServer(
 
     // The player is here: join the room's channel, mark them connected (decided 2026-12-12: on
     // room:join, not on connect) and reply with the full room state. Sent again after every reconnect.
-    socket.on("room:join", async (ack) => {
-      if (typeof ack !== "function") return;
-      await socket.join(channelOf(roomCode));
-      const result = await games.dispatch(roomId, { type: "playerReconnected", playerId });
-      if (!result.ok) return ack(refuse("room:join", result.code, result.message));
-      const view = buildRoomView(result.state, playerId, Date.now());
-      // Not in the live game. Can't happen after the ticket check, but never send an empty state.
-      if (!view) return ack(refuse("room:join", "unauthorized"));
-      ack({ ok: true, data: view });
-    });
+    socket.on("room:join", (ack) =>
+      guard("room:join", ack, async () => {
+        if (typeof ack !== "function") return;
+        await socket.join(channelOf(roomCode));
+        const result = await games.dispatch(roomId, { type: "playerReconnected", playerId });
+        if (!result.ok) return ack(refuse("room:join", result.code, result.message));
+        const view = buildRoomView(result.state, playerId, Date.now());
+        // Not in the live game. Can't happen after the ticket check, but never send an empty state.
+        if (!view) return ack(refuse("room:join", "unauthorized"));
+        ack({ ok: true, data: view });
+      }),
+    );
 
     // Leaving on purpose (G2): the engine removes them from a lobby or marks them left in a game.
     // After the reply the socket is dropped (decided 2026-12-12): a player who left can't come back.
-    socket.on("room:leave", async (ack) => {
-      if (typeof ack !== "function") return;
-      const result = await games.dispatch(roomId, { type: "leave", playerId });
-      ack(reply("room:leave", result));
-      // The disconnect that follows changes nothing: the engine ignores it for a player who left.
-      if (result.ok) socket.disconnect(true);
-    });
+    socket.on("room:leave", (ack) =>
+      guard("room:leave", ack, async () => {
+        if (typeof ack !== "function") return;
+        const result = await games.dispatch(roomId, { type: "leave", playerId });
+        ack(reply("room:leave", result));
+        // The disconnect that follows changes nothing: the engine ignores it for a player who left.
+        if (result.ok) socket.disconnect(true);
+      }),
+    );
 
     // ─── Game events (5.3): authenticate (the ticket did) → validate → engine → reply ───
 
     // Host only. The questions are picked in the room's queue, after the engine's checks.
-    socket.on("game:start", async (ack) => {
-      if (typeof ack !== "function") return;
-      const result = await games.start(roomId, playerId, (settings, limit) =>
-        pickRandomQuestions({ categoryId: settings.categoryId, limit }),
-      );
-      ack(reply("game:start", result));
-    });
+    socket.on("game:start", (ack) =>
+      guard("game:start", ack, async () => {
+        if (typeof ack !== "function") return;
+        const result = await games.start(roomId, playerId, (settings, limit) =>
+          pickRandomQuestions({ categoryId: settings.categoryId, limit }),
+        );
+        ack(reply("game:start", result));
+      }),
+    );
 
     // Host only. Players go straight to the results.
-    socket.on("game:end", async (ack) => {
-      if (typeof ack !== "function") return;
-      ack(reply("game:end", await games.dispatch(roomId, { type: "endGame", playerId })));
-    });
+    socket.on("game:end", (ack) =>
+      guard("game:end", ack, async () => {
+        if (typeof ack !== "function") return;
+        ack(reply("game:end", await games.dispatch(roomId, { type: "endGame", playerId })));
+      }),
+    );
 
     // The result arrives as answer:feedback (to this player) and question:closed (to everyone).
-    socket.on("answer:submit", async (payload, ack) => {
-      if (typeof ack !== "function") return;
-      const parsed = answerSubmitSchema.safeParse(payload);
-      if (!parsed.success) return ack(refuse("answer:submit", "validationError"));
-      const result = await games.dispatch(roomId, {
-        type: "submitAnswer",
-        playerId,
-        ...parsed.data,
-      });
-      ack(reply("answer:submit", result));
-    });
+    socket.on("answer:submit", (payload, ack) =>
+      guard("answer:submit", ack, async () => {
+        if (typeof ack !== "function") return;
+        const parsed = answerSubmitSchema.safeParse(payload);
+        if (!parsed.success) return ack(refuse("answer:submit", "validationError"));
+        const result = await games.dispatch(roomId, {
+          type: "submitAnswer",
+          playerId,
+          ...parsed.data,
+        });
+        ack(reply("answer:submit", result));
+      }),
+    );
 
     socket.on("disconnect", () => {
       // A replaced socket must not remove the one that replaced it (its disconnect fires after the

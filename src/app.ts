@@ -10,6 +10,8 @@ import { logger } from "./utils/logger.js";
 export const app = express();
 
 app.set("trust proxy", 1);
+// Don't tell every caller which framework this is (security review, 2026-12-12).
+app.disable("x-powered-by");
 app.use(pinoHttp({ logger }));
 app.use(cors({ origin: env.FRONTEND_ORIGIN }));
 app.use(express.json({ limit: "10kb" }));
