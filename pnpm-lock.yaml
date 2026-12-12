@@ -7,10 +7,10 @@ importers:
     configDependencies: {}
     packageManagerDependencies:
       '@pnpm/exe':
-        specifier: ^11.1.2
+        specifier: 11.29.0
         version: 11.29.0
       pnpm:
-        specifier: ^11.1.2
+        specifier: 11.29.0
         version: 11.29.0
 
 packages:

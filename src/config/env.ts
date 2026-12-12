@@ -1,18 +1,23 @@
 import "dotenv/config";
 import { z } from "zod";
 
+// An optional setting left empty (`SENTRY_DSN=` in .env, or a blank field in a dashboard) counts as
+// not set, instead of failing as an invalid value.
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+
 const baseSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().url(),
-  DIRECT_URL: z.string().url().optional(),
+  DIRECT_URL: optional(z.string().url()),
   FRONTEND_ORIGIN: z.string().url(),
   GUEST_TOKEN_SECRET: z.string().min(32),
   // Shared with the Next.js server, which calls this API for its players. With it, the API trusts the
   // player IP that server forwards, so rate limits count each player instead of the Next.js server.
-  FRONTEND_PROXY_SECRET: z.string().min(32).optional(),
+  FRONTEND_PROXY_SECRET: optional(z.string().min(32)),
   // Sentry project DSN. Without it, errors are only logged (decided 2026-12-12).
-  SENTRY_DSN: z.url().optional(),
+  SENTRY_DSN: optional(z.url()),
 });
 
 // Production must be set up safely, or the server refuses to start (security review, 2026-12-12):

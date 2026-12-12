@@ -32,6 +32,28 @@ describe("envSchema", () => {
     ]);
   });
 
+  it("treats an empty optional setting as not set", () => {
+    const result = envSchema.safeParse({
+      ...base,
+      NODE_ENV: "development",
+      DIRECT_URL: "",
+      FRONTEND_PROXY_SECRET: "",
+      SENTRY_DSN: "",
+    });
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({
+      DIRECT_URL: undefined,
+      FRONTEND_PROXY_SECRET: undefined,
+      SENTRY_DSN: undefined,
+    });
+  });
+
+  it("still refuses an empty proxy secret in production", () => {
+    expect(problems({ ...production, FRONTEND_PROXY_SECRET: "" })).toEqual([
+      "FRONTEND_PROXY_SECRET",
+    ]);
+  });
+
   it("refuses production with a frontend that isn't https", () => {
     expect(problems({ ...production, FRONTEND_ORIGIN: "http://quickdraw.example.com" })).toEqual([
       "FRONTEND_ORIGIN",

@@ -1,0 +1,45 @@
+# Render Blueprint for the QuickDraw API (guide Phase 8, G27). Render reads this when the repo is
+# connected as a Blueprint. Secret values are entered in Render's dashboard, never committed here.
+services:
+  - type: web
+    name: quickdraw-api
+    runtime: node
+    plan: free
+    # Near the players; the Neon database is in the same region (AWS eu-central-1).
+    region: frankfurt
+    # Deploys come from main only, and only once GitHub's CI checks have passed.
+    branch: main
+    autoDeployTrigger: checksPass
+    # Installs with dev dependencies (TypeScript, the Prisma CLI and tsx are needed to build, migrate
+    # and seed), builds, applies new migrations (never `migrate dev`), then loads the question files.
+    # Migrations run while the old server is still live, so they must be backwards-compatible.
+    buildCommand: >-
+      npm install -g pnpm@11.29.0 &&
+      pnpm install --frozen-lockfile --prod=false &&
+      pnpm build &&
+      pnpm exec prisma migrate deploy &&
+      pnpm db:seed
+    startCommand: node dist/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      # Neon: the pooled URL for the app, the direct URL for migrations (G25).
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      # The Vercel site's exact https origin. Socket.IO accepts only this one.
+      - key: FRONTEND_ORIGIN
+        sync: false
+      # Hashes guest tokens. Render generates a random value once; never change it afterwards, or
+      # every player's token stops working.
+      - key: GUEST_TOKEN_SECRET
+        generateValue: true
+      # Must equal the frontend's QUICKDRAW_PROXY_SECRET on Vercel. Required in production.
+      - key: FRONTEND_PROXY_SECRET
+        sync: false
+      - key: SENTRY_DSN
+        sync: false

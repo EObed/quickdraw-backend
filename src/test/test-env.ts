@@ -11,4 +11,6 @@ export const TEST_ENV = {
   FRONTEND_ORIGIN: "http://localhost:3000",
   GUEST_TOKEN_SECRET: "test-only-secret-at-least-32-characters-long",
   FRONTEND_PROXY_SECRET: "test-only-proxy-secret-at-least-32-characters",
+  // Empty means off: tests never send errors to Sentry, even when .env has a real DSN.
+  SENTRY_DSN: "",
 };

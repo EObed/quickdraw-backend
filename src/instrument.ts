@@ -29,3 +29,8 @@ export function startErrorTracking(): boolean {
   });
   return true;
 }
+
+// Sends any error reports still waiting, e.g. before the server stops. Does nothing without Sentry.
+export async function flushErrorTracking(timeoutMs = 2_000): Promise<void> {
+  if (env.SENTRY_DSN) await Sentry.close(timeoutMs);
+}

@@ -4,7 +4,7 @@
   "description": "QuickDraw multiplayer trivia game - API and Socket.IO server",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -23,10 +23,14 @@
   },
   "author": "Obed",
   "license": "UNLICENSED",
+  "packageManager": "pnpm@11.29.0",
+  "engines": {
+    "node": "24.x"
+  },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "^11.1.2",
+      "version": "11.29.0",
       "onFail": "download"
     }
   },
