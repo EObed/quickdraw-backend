@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { prisma } from "../../db/prisma.js";
+import { playerEventSchemas, roomEventSchemas } from "../../test/event-schemas.js";
 import { TEST_ENV } from "../../test/test-env.js";
 import { useSocketServer } from "../../test/socket-helpers.js";
 import { runBotGame } from "./bot-game.js";
@@ -48,5 +49,39 @@ describe("runBotGame", () => {
     expect(result.finished).toMatchObject({ endReason: "hostEnded" });
     expect(["shootout", "shared"]).toContain(result.finished.decidedBy);
     expect(result.finished.shootout?.questionsPlayed).toBeGreaterThanOrEqual(1);
+  }, 45_000);
+});
+
+describe("what each bot receives (§24.1)", () => {
+  it("every message has exactly its allowed keys, and private ones reach only their player", async () => {
+    const received = new Map<string, { event: string; payload: unknown }[]>();
+    const result = await runBotGame({
+      url: server.url,
+      bots: 4,
+      proxySecret: TEST_ENV.FRONTEND_PROXY_SECRET,
+      prepareRoom: shortGame,
+      thinkMs: [20, 150],
+      timeoutMs: 40_000,
+      onMessage: (playerId, event, payload) => {
+        received.set(playerId, [...(received.get(playerId) ?? []), { event, payload }]);
+      },
+    });
+
+    for (const [playerId, messages] of received) {
+      for (const { event, payload } of messages) {
+        const schema =
+          roomEventSchemas[event as keyof typeof roomEventSchemas] ??
+          playerEventSchemas[event as keyof typeof playerEventSchemas];
+        expect(schema?.safeParse(payload).success, `${event} to ${playerId}`).toBe(true);
+      }
+      // Each "you were right" this bot heard is one of its own points, and nobody else's.
+      const correct = messages.filter(
+        (m) => m.event === "answer:feedback" && (m.payload as { correct: boolean }).correct,
+      ).length;
+      const standing = result.finished.standings.find((s) => s.playerId === playerId)!;
+      const shootoutPoints = result.finished.shootout?.points[playerId] ?? 0;
+      expect(correct).toBe(standing.score + shootoutPoints);
+    }
+    expect(received.size).toBe(4);
   }, 45_000);
 });

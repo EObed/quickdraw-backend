@@ -3,8 +3,8 @@
 
 import type { Socket as ClientSocket } from "socket.io-client";
 import { describe, expect, it, vi } from "vitest";
-import { z } from "zod";
 import { liveGames } from "../modules/game-store/live-games.js";
+import { roomEventSchemas } from "../test/event-schemas.js";
 import { useSocketServer } from "../test/socket-helpers.js";
 import { logger } from "../utils/logger.js";
 
@@ -43,24 +43,6 @@ function optionsNow(roomId: string) {
   return { questionId: live.id, right, wrong };
 }
 
-// question:new exactly: no key may be added, above all not the correct answer (G7).
-const questionNewSchema = z.strictObject({
-  questionId: z.uuid(),
-  phase: z.enum(["main", "shootout"]),
-  number: z.number().int().positive(),
-  total: z.number().int().positive(),
-  shootoutQuestion: z.number().int().positive().nullable(),
-  text: z.string(),
-  options: z
-    .array(z.strictObject({ id: z.enum(["a", "b", "c", "d"]), text: z.string() }))
-    .length(4),
-  startedAt: z.number(),
-  endsAt: z.number(),
-  serverNow: z.number(),
-  eligiblePlayerIds: z.array(z.uuid()),
-  stateVersion: z.number().int(),
-});
-
 describe("game:start", () => {
   it("starts the game for the host: everyone gets game:started and a safe question:new", async () => {
     const { amaClient, kofiClient } = await bothHere();
@@ -71,7 +53,7 @@ describe("game:start", () => {
 
     expect(await started).toMatchObject({ totalQuestions: 10 });
     const question = await kofiGotQuestion;
-    expect(questionNewSchema.safeParse(question).success).toBe(true);
+    expect(roomEventSchemas["question:new"].safeParse(question).success).toBe(true);
     expect(JSON.stringify(question)).not.toContain("correct");
   });
 

@@ -25,6 +25,8 @@ export type BotGameOptions = {
   // Gives up after this long.
   timeoutMs?: number;
   log?: (line: string) => void;
+  // Every message each bot receives, for tests that check who was sent what.
+  onMessage?: (playerId: string, event: string, payload: unknown) => void;
 };
 
 export type BotGameResult = {
@@ -99,6 +101,9 @@ export async function runBotGame(options: BotGameOptions): Promise<BotGameResult
       const socket = io(url, { auth: { ticket }, transports: ["websocket"], reconnection: false });
       bot.socket = socket;
       socket.on("connect_error", reject);
+      socket.onAny((event: string, payload: unknown) =>
+        options.onMessage?.(bot.session.playerId, event, payload),
+      );
 
       // A random answer, after thinking, when this bot may answer.
       socket.on("question:new", (question: RoomEvents["question:new"]) => {
