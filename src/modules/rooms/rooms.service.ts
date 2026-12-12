@@ -1,6 +1,8 @@
 import type { z } from "zod";
 import { prisma } from "../../db/prisma.js";
+import type { AuthPlayer } from "../../middleware/require-player.js";
 import { PlayerRole, Prisma, RoomStatus } from "../../generated/prisma/client.js";
+import type { SocketTicketData } from "../../shared/api.js";
 import { allowedQuestionCounts } from "../../shared/game.js";
 import {
   normalizeName,
@@ -11,6 +13,7 @@ import {
 } from "../../shared/rooms.js";
 import { AppError } from "../../utils/app-error.js";
 import { createGuestToken } from "../players/player-token.js";
+import { socketTickets } from "../players/socket-tickets.js";
 import { generateRoomCode } from "./room-code.js";
 
 const MAX_CODE_ATTEMPTS = 5;
@@ -140,6 +143,19 @@ export async function joinRoom(
 
 // Safe lobby details for GET /api/rooms/:code. A closed room counts as not found.
 // Expects a code that already passed roomCodeSchema.
+// A socket ticket for a player in this room (G13). The room must exist and not be closed (404, as for
+// the lobby details); the token must belong to this room and the player must not have left (401).
+// Any other status is fine, so a player can still reconnect to see the results.
+export async function issueSocketTicket(
+  code: string,
+  player: AuthPlayer,
+): Promise<SocketTicketData> {
+  const room = await prisma.gameRoom.findUnique({ where: { code }, select: { status: true } });
+  if (!room || room.status === RoomStatus.closed) throw new AppError("roomNotFound");
+  if (player.roomCode !== code || player.status === "left") throw new AppError("unauthorized");
+  return socketTickets.issue({ playerId: player.id, roomCode: code });
+}
+
 export async function getRoomLobby(code: string): Promise<RoomLobbyData> {
   const room = await prisma.gameRoom.findUnique({
     where: { code },

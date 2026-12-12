@@ -9,6 +9,7 @@ export type AuthPlayer = {
   roomId: string;
   roomCode: string;
   isHost: boolean;
+  status: "active" | "left";
 };
 
 // Teach TypeScript that Express requests can carry a player.
@@ -32,7 +33,13 @@ export const requirePlayer: RequestHandler = async (req, _res, next) => {
 
   const player = await prisma.gamePlayer.findUnique({
     where: { tokenHash: hashGuestToken(token) },
-    select: { id: true, roomId: true, isHost: true, room: { select: { code: true } } },
+    select: {
+      id: true,
+      roomId: true,
+      isHost: true,
+      status: true,
+      room: { select: { code: true } },
+    },
   });
   if (!player) throw new AppError("unauthorized");
 
@@ -41,6 +48,7 @@ export const requirePlayer: RequestHandler = async (req, _res, next) => {
     roomId: player.roomId,
     roomCode: player.room.code,
     isHost: player.isHost,
+    status: player.status,
   };
   next();
 };

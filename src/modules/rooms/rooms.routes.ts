@@ -7,9 +7,16 @@ import {
   type PlayerSessionData,
   type RoomLobbyData,
 } from "../../shared/rooms.js";
-import { createRoomLimiter, joinRoomLimiter, lobbyLimiter } from "../../middleware/rate-limit.js";
+import type { SocketTicketData } from "../../shared/api.js";
+import {
+  createRoomLimiter,
+  joinRoomLimiter,
+  lobbyLimiter,
+  socketTicketLimiter,
+} from "../../middleware/rate-limit.js";
+import { requirePlayer } from "../../middleware/require-player.js";
 import { AppError } from "../../utils/app-error.js";
-import { createRoom, getRoomLobby, joinRoom } from "./rooms.service.js";
+import { createRoom, getRoomLobby, issueSocketTicket, joinRoom } from "./rooms.service.js";
 
 export const roomsRouter = Router();
 
@@ -41,3 +48,19 @@ roomsRouter.get("/rooms/:code", lobbyLimiter, async (req, res) => {
   const reply: SuccessResponse<RoomLobbyData> = { ok: true, data: await getRoomLobby(code) };
   res.json(reply);
 });
+
+// A single-use, 60-second ticket for the socket handshake (G13). Called by the Next.js server with the
+// player's token; the browser never sees the token. No body.
+roomsRouter.post(
+  "/rooms/:code/socket-ticket",
+  requirePlayer,
+  socketTicketLimiter,
+  async (req, res) => {
+    const code = parseRoomCode(req.params.code);
+    const reply: SuccessResponse<SocketTicketData> = {
+      ok: true,
+      data: await issueSocketTicket(code, req.player!),
+    };
+    res.json(reply);
+  },
+);

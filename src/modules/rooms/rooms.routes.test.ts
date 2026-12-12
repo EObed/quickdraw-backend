@@ -1,3 +1,6 @@
+import express from "express";
+import { pino } from "pino";
+import { pinoHttp } from "pino-http";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../../app.js";
@@ -5,9 +8,12 @@ import { prisma } from "../../db/prisma.js";
 import { CLIENT_IP_HEADER, PROXY_SECRET_HEADER, rateLimitIp } from "../../middleware/rate-limit.js";
 import { nextIp, resetGameData } from "../../test/helpers.js";
 import { TEST_ENV } from "../../test/test-env.js";
-import { logger } from "../../utils/logger.js";
+import { errorHandler } from "../../middleware/error-handler.js";
+import { LOG_REDACT, logger } from "../../utils/logger.js";
 import { hashGuestToken } from "../players/player-token.js";
+import { socketTickets, TICKET_LIFETIME_MS } from "../players/socket-tickets.js";
 import { generateRoomCode } from "./room-code.js";
+import { roomsRouter } from "./rooms.routes.js";
 
 // Wrap the real code generator so one test can force a clash. Every other test gets real random codes.
 vi.mock("./room-code.js", async (importOriginal) => {
@@ -365,5 +371,101 @@ describe("rate limits behind the Next.js server", () => {
       ip: "192.0.2.60",
     };
     expect(rateLimitIp(req as unknown as Parameters<typeof rateLimitIp>[0])).toBe("192.0.2.60");
+  });
+});
+
+describe("POST /api/rooms/:code/socket-ticket", () => {
+  const ticketFor = (code: string, token?: string, ip = nextIp()) => {
+    const req = request(app).post(`/api/rooms/${code}/socket-ticket`).set("X-Forwarded-For", ip);
+    return token === undefined ? req : req.set("Authorization", `Bearer ${token}`);
+  };
+
+  it("swaps a valid token for a 60-second ticket bound to that player and room", async () => {
+    const ama = await createRoom();
+    const before = Date.now();
+
+    const res = await ticketFor(ama.roomCode, ama.token);
+
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body.data).sort()).toEqual(["expiresAt", "ticket"]);
+    expect(res.body.data.ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(res.body.data.expiresAt).toBeGreaterThanOrEqual(before + TICKET_LIFETIME_MS);
+    expect(res.body.data.expiresAt).toBeLessThanOrEqual(Date.now() + TICKET_LIFETIME_MS);
+    expect(socketTickets.redeem(res.body.data.ticket)).toEqual({
+      playerId: ama.playerId,
+      roomCode: ama.roomCode,
+    });
+  });
+
+  it("works for a spectating host and in a game that has finished", async () => {
+    const host = await createRoom({ hostRole: "spectator" });
+    expect((await ticketFor(host.roomCode, host.token)).status).toBe(200);
+
+    await prisma.gameRoom.update({ where: { code: host.roomCode }, data: { status: "finished" } });
+    expect((await ticketFor(host.roomCode, host.token)).status).toBe(200);
+  });
+
+  it("replies 401 unauthorized without a valid token for this room, or after leaving", async () => {
+    const ama = await createRoom();
+    const other = await createRoom();
+    const kofi = (await post(`/api/rooms/${ama.roomCode}/join`, { displayName: "Kofi" })).body.data;
+    await prisma.gamePlayer.update({ where: { id: kofi.playerId }, data: { status: "left" } });
+
+    for (const token of [undefined, "x".repeat(43), other.token, kofi.token]) {
+      const res = await ticketFor(ama.roomCode, token);
+      expect(res.status).toBe(401);
+      expect(res.body).toMatchObject({ ok: false, code: "unauthorized" });
+    }
+  });
+
+  it("replies 404 roomNotFound for an unknown, impossible or closed room", async () => {
+    const ama = await createRoom();
+    const other = await createRoom();
+    await prisma.gameRoom.update({ where: { code: other.roomCode }, data: { status: "closed" } });
+
+    for (const code of ["ZZZZZZ", "not-a-code", other.roomCode]) {
+      const res = await ticketFor(code, ama.token);
+      expect(res.status).toBe(404);
+      expect(res.body).toMatchObject({ ok: false, code: "roomNotFound" });
+    }
+  });
+
+  it("allows 30 tickets per minute per player, wherever they come from", async () => {
+    const ama = await createRoom();
+    const kofi = (await post(`/api/rooms/${ama.roomCode}/join`, { displayName: "Kofi" })).body.data;
+    for (let i = 0; i < 30; i++)
+      expect((await ticketFor(ama.roomCode, ama.token)).status).toBe(200);
+
+    const res = await ticketFor(ama.roomCode, ama.token);
+    expect(res.status).toBe(429);
+    expect(res.body).toMatchObject({ ok: false, code: "rateLimited" });
+    // Another player in the same room still has their full allowance.
+    expect((await ticketFor(ama.roomCode, kofi.token)).status).toBe(200);
+  });
+
+  it("never writes the ticket or the token to the logs", async () => {
+    // The real route and the real redact settings, logging everything into memory.
+    const lines: string[] = [];
+    const memoryLogger = pino(
+      { level: "trace", redact: LOG_REDACT },
+      { write: (line: string) => lines.push(line) },
+    );
+    const loggedApp = express();
+    loggedApp.use(pinoHttp({ logger: memoryLogger }));
+    loggedApp.use("/api", roomsRouter);
+    loggedApp.use(errorHandler);
+    const ama = await createRoom();
+
+    const res = await request(loggedApp)
+      .post(`/api/rooms/${ama.roomCode}/socket-ticket`)
+      .set("Authorization", `Bearer ${ama.token}`);
+    expect(res.status).toBe(200);
+    // Even if a ticket is ever logged by mistake, the redact settings hide it.
+    memoryLogger.info({ ticket: res.body.data.ticket, data: { ticket: res.body.data.ticket } });
+
+    const logs = lines.join("");
+    expect(lines.length).toBeGreaterThan(1);
+    expect(logs).not.toContain(res.body.data.ticket);
+    expect(logs).not.toContain(ama.token);
   });
 });

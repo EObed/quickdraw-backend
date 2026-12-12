@@ -56,3 +56,14 @@ export const joinRoomLimiter = limitPerIp(10 * MINUTE, 30);
 
 // GET /api/rooms/:code: 60 lobby checks per minute per IP. Plenty for a lobby page, too few to guess codes.
 export const lobbyLimiter = limitPerIp(MINUTE, 60);
+
+// POST /api/rooms/:code/socket-ticket: 30 tickets per minute per player (generous: every reconnect
+// after a Wi-Fi drop needs one). Counted per player, so it goes after requirePlayer.
+export const socketTicketLimiter = rateLimit({
+  windowMs: MINUTE,
+  limit: 30,
+  keyGenerator: (req) => `player:${req.player!.id}`,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (_req, _res, next) => next(new AppError("rateLimited")),
+});

@@ -46,6 +46,7 @@ describe("requirePlayer", () => {
       roomId: expect.any(String),
       roomCode,
       isHost: true,
+      status: "active",
     });
   });
 

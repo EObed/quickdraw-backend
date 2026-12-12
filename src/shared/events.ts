@@ -108,6 +108,10 @@ export type PlayerEvents = {
 
 // ─── Client → server ─────────────────────────────────────────────────
 
+// The socket handshake's `auth`: a fresh ticket from POST /api/rooms/:code/socket-ticket for every
+// connect and reconnect. The player's token is never accepted here (G13).
+export type SocketAuth = { ticket: string };
+
 // Every client event ends with an acknowledgement callback: `{ ok: true, data }` or
 // `{ ok: false, code, message }` (G18). Results arrive as the events above, so most acks carry no data.
 export type Ack<T = null> = (response: ApiResponse<T>) => void;

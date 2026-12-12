@@ -4,6 +4,7 @@ import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { PrismaGameStore } from "./modules/game-store/prisma-game-store.js";
 import { GameManager } from "./modules/games/game.manager.js";
+import { socketTickets } from "./modules/players/socket-tickets.js";
 import type { ClientToServerEvents, ServerToClientEvents } from "./shared/events.js";
 import { logger } from "./utils/logger.js";
 
@@ -31,6 +32,8 @@ const recovered = await games.recover();
 logger.info(recovered, "recovered running games");
 // Closes idle lobbies and deletes old rooms now and every 15 minutes (G11).
 games.startCleanup();
+// Throws away socket tickets that expired unused, every minute.
+socketTickets.startSweeping();
 
 httpServer.listen(env.PORT, () => {
   logger.info(`QuickDraw API listening on http://localhost:${env.PORT}`);
