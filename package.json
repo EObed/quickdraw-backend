@@ -16,6 +16,7 @@
     "db:seed": "tsx src/scripts/seed.ts",
     "db:studio": "prisma studio",
     "questions:check": "tsx src/scripts/check-questions.ts",
+    "bots": "tsx src/scripts/bots.ts",
     "postinstall": "prisma generate"
   },
   "author": "Obed",

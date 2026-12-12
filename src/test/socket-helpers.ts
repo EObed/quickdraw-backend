@@ -1,21 +1,23 @@
 // A real Socket.IO server on a free port, for tests that connect real clients. Call useSocketServer()
-// at the top of a test file: it sets up before each test and tears down after.
+// at the top of a test file: it sets up before each test and tears down after. With `rest: true`
+// the real Express app is served on the same port, as in production.
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach } from "vitest";
+import { app } from "../app.js";
 import { prisma } from "../db/prisma.js";
 import { liveGames, setDelivery } from "../modules/game-store/live-games.js";
-import { SocketTicketStore } from "../modules/players/socket-tickets.js";
+import { SocketTicketStore, socketTickets } from "../modules/players/socket-tickets.js";
 import { createRoom, joinRoom } from "../modules/rooms/rooms.service.js";
 import { createRoomBodySchema, joinRoomBodySchema } from "../shared/rooms.js";
 import { createSocketServer, type GameServer } from "../sockets/socket-server.js";
 import { resetGameData } from "./helpers.js";
 
-export function useSocketServer() {
+export function useSocketServer({ rest = false }: { rest?: boolean } = {}) {
   const server = {
-    // The ticket store's clock: a test moves it to make tickets expire.
+    // The ticket store's clock: a test moves it to make tickets expire (not with `rest`).
     now: Date.now(),
     io: undefined as unknown as GameServer,
     tickets: undefined as unknown as SocketTicketStore,
@@ -58,8 +60,9 @@ export function useSocketServer() {
   beforeEach(async () => {
     await resetGameData();
     server.now = Date.now();
-    server.tickets = new SocketTicketStore(() => server.now);
-    const httpServer = createServer();
+    // With REST, tickets come from the real route, so the server must check them in the same store.
+    server.tickets = rest ? socketTickets : new SocketTicketStore(() => server.now);
+    const httpServer = rest ? createServer(app) : createServer();
     const sockets = createSocketServer(httpServer, { tickets: server.tickets });
     server.io = sockets.io;
     // The app's one GameManager sends its messages through this server.
