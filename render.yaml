@@ -10,11 +10,13 @@ services:
     # Deploys come from main only, and only once GitHub's CI checks have passed.
     branch: main
     autoDeployTrigger: checksPass
-    # Installs with dev dependencies (TypeScript, the Prisma CLI and tsx are needed to build, migrate
-    # and seed), builds, applies new migrations (never `migrate dev`), then loads the question files.
-    # Migrations run while the old server is still live, so they must be backwards-compatible.
+    # Installs pnpm 11.29.0 into the build's home folder (Render's global npm folder is read-only),
+    # then installs with dev dependencies (TypeScript, the Prisma CLI and tsx are needed to build,
+    # migrate and seed), builds, applies new migrations (never `migrate dev`), then loads the question
+    # files. Migrations run while the old server is still live, so they must be backwards-compatible.
     buildCommand: >-
-      npm install -g pnpm@11.29.0 &&
+      npm install --prefix "$HOME/.pnpm-cli" pnpm@11.29.0 &&
+      export PATH="$HOME/.pnpm-cli/node_modules/.bin:$PATH" &&
       pnpm install --frozen-lockfile --prod=false &&
       pnpm build &&
       pnpm exec prisma migrate deploy &&
