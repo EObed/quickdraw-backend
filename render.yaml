@@ -14,10 +14,13 @@ services:
     # then installs with dev dependencies (TypeScript, the Prisma CLI and tsx are needed to build,
     # migrate and seed), builds, applies new migrations (never `migrate dev`), then loads the question
     # files. Migrations run while the old server is still live, so they must be backwards-compatible.
+    # The Prisma client is generated explicitly: with Render's build cache, `pnpm install` may find
+    # nothing to do and skip the postinstall step that normally generates it.
     buildCommand: >-
       npm install --prefix "$HOME/.pnpm-cli" pnpm@11.29.0 &&
       export PATH="$HOME/.pnpm-cli/node_modules/.bin:$PATH" &&
       pnpm install --frozen-lockfile --prod=false &&
+      pnpm exec prisma generate &&
       pnpm build &&
       pnpm exec prisma migrate deploy &&
       pnpm db:seed
