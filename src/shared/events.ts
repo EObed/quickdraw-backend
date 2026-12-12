@@ -2,6 +2,7 @@
 // colon (README Decisions). Times are milliseconds since 1970. Every broadcast carries a rising
 // stateVersion, so a client can tell when it has missed one.
 
+import { z } from "zod";
 import type { ApiResponse } from "./api.js";
 
 // ─── Values used in the messages ─────────────────────────────────────
@@ -169,7 +170,13 @@ export type SocketAuth = { ticket: string };
 // `{ ok: false, code, message }` (G18). Results arrive as the events above, so most acks carry no data.
 export type Ack<T = null> = (response: ApiResponse<T>) => void;
 
-export type AnswerSubmitPayload = { questionId: string; optionId: OptionId };
+// answer:submit's payload, checked on the server before the engine sees it. Strict: an unknown key
+// (say, a "correct" or "score" field) is refused with validationError, never ignored.
+export const answerSubmitSchema = z.strictObject({
+  questionId: z.uuid(),
+  optionId: z.enum(["a", "b", "c", "d"]),
+});
+export type AnswerSubmitPayload = z.infer<typeof answerSubmitSchema>;
 
 export type ClientToServerEvents = {
   // No payload: the socket's ticket already says which player and room it is for (decided

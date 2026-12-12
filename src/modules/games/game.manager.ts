@@ -18,10 +18,12 @@ import {
   playerJoined,
   playerReconnected,
   questionDeadlinePassed,
+  questionsToPick,
   revealOver,
   serverRestarted,
   shootoutIntroOver,
   startGame,
+  startRefusal,
   submitAnswer,
 } from "./game.engine.js";
 import type {
@@ -29,8 +31,10 @@ import type {
   EngineAction,
   EngineContext,
   EngineResult,
+  GameSettings,
   RoomState,
   SendEffect,
+  SourceQuestion,
   Timer,
   TimerSlot,
 } from "./game.types.js";
@@ -112,6 +116,24 @@ export class GameManager {
       if (state.status !== "waiting") return { ok: false, code: "gameAlreadyStarted" };
       const player = await savePlayer();
       return this.run(roomId, { type: "playerJoined", player });
+    });
+  }
+
+  // The host starts the game (decided 2026-12-12: the questions are picked in the room's queue). The
+  // engine's checks run on the live state first, so a refused start never reads the question bank;
+  // then `pickQuestions` reads questionsToPick(settings) random questions and the game starts.
+  start(
+    roomId: string,
+    playerId: string,
+    pickQuestions: (settings: GameSettings, count: number) => Promise<SourceQuestion[]>,
+  ): Promise<EngineResult> {
+    return this.queue.run(roomId, async (): Promise<EngineResult> => {
+      const state = await this.load(roomId);
+      if (!state) return { ok: false, code: "roomNotFound" };
+      const refusal = startRefusal(state, playerId, this.context());
+      if (refusal) return refusal;
+      const questions = await pickQuestions(state.settings, questionsToPick(state.settings));
+      return this.run(roomId, { type: "startGame", playerId, questions });
     });
   }
 

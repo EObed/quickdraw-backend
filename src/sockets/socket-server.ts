@@ -8,9 +8,15 @@ import { env } from "../config/env.js";
 import { liveGames } from "../modules/game-store/live-games.js";
 import { buildRoomView } from "../modules/games/game.engine.js";
 import type { GameManager, GameManagerOptions } from "../modules/games/game.manager.js";
+import type { EngineResult } from "../modules/games/game.types.js";
 import { socketTickets, type SocketTicketStore } from "../modules/players/socket-tickets.js";
+import { pickRandomQuestions } from "../modules/questions/questions.service.js";
 import { DEFAULT_ERROR_MESSAGES, type ErrorCode, type ErrorResponse } from "../shared/errors.js";
-import type { ClientToServerEvents, ServerToClientEvents } from "../shared/events.js";
+import {
+  answerSubmitSchema,
+  type ClientToServerEvents,
+  type ServerToClientEvents,
+} from "../shared/events.js";
 import { logger } from "../utils/logger.js";
 import { ticketAuth } from "./ticket-auth.js";
 
@@ -33,11 +39,15 @@ export type GameSocket = Socket<
 // Each live room's Socket.IO room (README Decisions), e.g. room:K7QX2M.
 export const channelOf = (roomCode: string) => `room:${roomCode}`;
 
-const failure = (code: ErrorCode): ErrorResponse => ({
+const failure = (code: ErrorCode, message?: string): ErrorResponse => ({
   ok: false,
   code,
-  message: DEFAULT_ERROR_MESSAGES[code],
+  message: message ?? DEFAULT_ERROR_MESSAGES[code],
 });
+
+// The acknowledgement for an action whose results arrive as broadcasts: just ok, or the engine's refusal.
+const ackFor = (result: EngineResult) =>
+  result.ok ? ({ ok: true, data: null } as const) : failure(result.code, result.message);
 
 export function createSocketServer(
   httpServer: HttpServer,
@@ -85,10 +95,40 @@ export function createSocketServer(
     socket.on("room:leave", async (ack) => {
       if (typeof ack !== "function") return;
       const result = await games.dispatch(roomId, { type: "leave", playerId });
-      if (!result.ok) return ack(failure(result.code));
+      if (!result.ok) return ack(ackFor(result));
       ack({ ok: true, data: null });
       // The disconnect that follows changes nothing: the engine ignores it for a player who left.
       socket.disconnect(true);
+    });
+
+    // ─── Game events (5.3): authenticate (the ticket did) → validate → engine → reply ───
+
+    // Host only. The questions are picked in the room's queue, after the engine's checks.
+    socket.on("game:start", async (ack) => {
+      if (typeof ack !== "function") return;
+      const result = await games.start(roomId, playerId, (settings, limit) =>
+        pickRandomQuestions({ categoryId: settings.categoryId, limit }),
+      );
+      ack(ackFor(result));
+    });
+
+    // Host only. Players go straight to the results.
+    socket.on("game:end", async (ack) => {
+      if (typeof ack !== "function") return;
+      ack(ackFor(await games.dispatch(roomId, { type: "endGame", playerId })));
+    });
+
+    // The result arrives as answer:feedback (to this player) and question:closed (to everyone).
+    socket.on("answer:submit", async (payload, ack) => {
+      if (typeof ack !== "function") return;
+      const parsed = answerSubmitSchema.safeParse(payload);
+      if (!parsed.success) return ack(failure("validationError"));
+      const result = await games.dispatch(roomId, {
+        type: "submitAnswer",
+        playerId,
+        ...parsed.data,
+      });
+      ack(ackFor(result));
     });
 
     socket.on("disconnect", () => {

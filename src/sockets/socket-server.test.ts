@@ -1,74 +1,19 @@
 // The socket handshake and one socket per player, with a real server and real clients
 // ("QuickDraw Backend - Socket Ticket" §7, G13, G15).
 
-import { createServer, type Server as HttpServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Socket as ClientSocket } from "socket.io-client";
+import { describe, expect, it, vi } from "vitest";
 import { prisma } from "../db/prisma.js";
-import { liveGames, setDelivery } from "../modules/game-store/live-games.js";
-import { SocketTicketStore, TICKET_LIFETIME_MS } from "../modules/players/socket-tickets.js";
+import { liveGames } from "../modules/game-store/live-games.js";
+import { TICKET_LIFETIME_MS } from "../modules/players/socket-tickets.js";
 import { pickRandomQuestions } from "../modules/questions/questions.service.js";
-import { createRoom, joinRoom } from "../modules/rooms/rooms.service.js";
-import { createRoomBodySchema, joinRoomBodySchema } from "../shared/rooms.js";
-import { resetGameData } from "../test/helpers.js";
+import { joinRoom } from "../modules/rooms/rooms.service.js";
+import { joinRoomBodySchema } from "../shared/rooms.js";
+import { useSocketServer } from "../test/socket-helpers.js";
 import { logger } from "../utils/logger.js";
-import { createSocketServer, type GameServer } from "./socket-server.js";
 
-let now = Date.now();
-let tickets: SocketTicketStore;
-let httpServer: HttpServer;
-let io: GameServer;
-let url: string;
-const clients: ClientSocket[] = [];
-
-beforeEach(async () => {
-  await resetGameData();
-  now = Date.now();
-  // A ticket store whose clock the test can move.
-  tickets = new SocketTicketStore(() => now);
-  httpServer = createServer();
-  const sockets = createSocketServer(httpServer, { tickets });
-  io = sockets.io;
-  // The app's one GameManager sends its messages through this server.
-  setDelivery(sockets.deliver);
-  await new Promise<void>((resolve) => httpServer.listen(0, resolve));
-  url = `http://localhost:${(httpServer.address() as AddressInfo).port}`;
-});
-
-afterEach(async () => {
-  for (const client of clients.splice(0)) client.disconnect();
-  await io.close();
-  // Closing marks the players disconnected; let that finish before the next test wipes the database.
-  await liveGames.idle();
-});
-
-// Connects with this handshake auth. Resolves with the socket once in, or rejects with the server's
-// error (message and data) if refused.
-function connect(auth: object): Promise<ClientSocket> {
-  const client = connectClient(url, {
-    auth,
-    transports: ["websocket"],
-    reconnection: false,
-    forceNew: true,
-  });
-  clients.push(client);
-  return new Promise((resolve, reject) => {
-    client.on("connect", () => resolve(client));
-    client.on("connect_error", reject);
-  });
-}
-
-// Ama (host) and Kofi in a lobby.
-async function lobby() {
-  const ama = await createRoom(createRoomBodySchema.parse({ displayName: "Ama" }));
-  const kofi = await joinRoom(ama.roomCode, joinRoomBodySchema.parse({ displayName: "Kofi" }));
-  const { id: roomId } = await prisma.gameRoom.findUniqueOrThrow({ where: { code: ama.roomCode } });
-  return { ama, kofi, roomCode: ama.roomCode, roomId };
-}
-
-const ticketFor = (player: { playerId: string; roomCode: string }) =>
-  tickets.issue({ playerId: player.playerId, roomCode: player.roomCode }).ticket;
+const server = useSocketServer();
+const { connect, lobby, ticketFor, clients } = server;
 
 const refusal = { message: "unauthorized", data: { code: "unauthorized" } };
 
@@ -78,7 +23,7 @@ describe("the socket handshake", () => {
 
     const client = await connect({ ticket: ticketFor(ama) });
 
-    const [socket] = await io.fetchSockets();
+    const [socket] = await server.io.fetchSockets();
     expect(socket?.id).toBe(client.id);
     expect(socket?.data).toEqual({
       playerId: ama.playerId,
@@ -98,7 +43,7 @@ describe("the socket handshake", () => {
   it("refuses a ticket 60 seconds old", async () => {
     const { ama } = await lobby();
     const ticket = ticketFor(ama);
-    now += TICKET_LIFETIME_MS;
+    server.now += TICKET_LIFETIME_MS;
 
     await expect(connect({ ticket })).rejects.toMatchObject(refusal);
   });
@@ -157,7 +102,7 @@ describe("one socket per player (G15)", () => {
     expect(secondTab.connected).toBe(true);
     // Kofi is a different player and is left alone.
     expect(kofiTab.connected).toBe(true);
-    const sockets = await io.fetchSockets();
+    const sockets = await server.io.fetchSockets();
     expect(sockets.map((s) => s.id).sort()).toEqual([secondTab.id, kofiTab.id].sort());
   });
 
@@ -203,7 +148,7 @@ describe("lobby presence (5.2)", () => {
       ama.playerId,
       kofi.playerId,
     ]);
-    const [socket] = await io.fetchSockets();
+    const [socket] = await server.io.fetchSockets();
     expect(socket?.rooms.has(`room:${roomCode}`)).toBe(true);
   });
 

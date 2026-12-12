@@ -278,20 +278,38 @@ function closeQuestion(
 
 // ─── Start (§7 step 4, G2, G5) ───────────────────────────────────────
 
-// The host starts the game. `questions` are picked at random by the caller: questionCount for the
-// main game first, then extras reserved for a tie-break shootout (at least 2, at most 5 are kept).
+// How many bank questions a game asks for: the main game plus the most a shootout can use.
+export function questionsToPick(settings: GameSettings): number {
+  return settings.questionCount + SHOOTOUT_MAX_QUESTIONS;
+}
+
+// Why this player can't start the game now, or null if they can (apart from having the questions).
+// Lets the caller check before reading the question bank.
+export function startRefusal(
+  current: RoomState,
+  playerId: string,
+  ctx: EngineContext,
+): Extract<EngineResult, { ok: false }> | null {
+  if (current.status !== "waiting") return { ok: false, code: "gameAlreadyStarted" };
+
+  const starter = current.players.find((player) => player.id === playerId);
+  if (!starter || starter.id !== current.hostPlayerId) return { ok: false, code: "notHost" };
+
+  const minPlayers = ctx.allowSoloStart ? 1 : MIN_PLAYERS;
+  if (answeringPlayers(current).length < minPlayers) return { ok: false, code: "notEnoughPlayers" };
+  return null;
+}
+
+// The host starts the game. `questions` are picked at random by the caller (questionsToPick of
+// them): questionCount for the main game first, then extras reserved for a tie-break shootout (at
+// least 2, at most 5 are kept).
 export function startGame(
   current: RoomState,
   action: { playerId: string; questions: SourceQuestion[] },
   ctx: EngineContext,
 ): EngineResult {
-  if (current.status !== "waiting") return { ok: false, code: "gameAlreadyStarted" };
-
-  const starter = current.players.find((player) => player.id === action.playerId);
-  if (!starter || starter.id !== current.hostPlayerId) return { ok: false, code: "notHost" };
-
-  const minPlayers = ctx.allowSoloStart ? 1 : MIN_PLAYERS;
-  if (answeringPlayers(current).length < minPlayers) return { ok: false, code: "notEnoughPlayers" };
+  const refusal = startRefusal(current, action.playerId, ctx);
+  if (refusal) return refusal;
 
   const { questionCount } = current.settings;
   const needed = questionCount + SHOOTOUT_RESERVE;
@@ -304,7 +322,7 @@ export function startGame(
   }
 
   const state = structuredClone(current);
-  const kept = action.questions.slice(0, questionCount + SHOOTOUT_MAX_QUESTIONS);
+  const kept = action.questions.slice(0, questionsToPick(current.settings));
   state.questions = kept.map((source, index): GameQuestionState => {
     const isMain = index < questionCount;
     return {

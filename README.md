@@ -126,6 +126,8 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Event names and payloads live in `src/shared/events.ts`, which the frontend copies.
 - Every client event ends with an acknowledgement: `{ ok: true, data }` or `{ ok: false, code, message }`.
 - `room:join` sends nothing: the socket's ticket already says which player and room it is for.
+- `answer:submit` sends exactly `{ questionId, optionId }`; anything else, including an extra key, gets `validationError`. Its result arrives as `answer:feedback` (to that player only) and `question:closed` (to everyone).
+- `game:start` picks the questions on the server, after checking the player is the host and the lobby can start, so a refused start never touches the question bank.
 - The full room state comes back in the `room:join` acknowledgement, and the server can also push it at any time as a `room:state` event.
 - A player counts as connected from `room:join`, and as disconnected when their live socket drops. A tab replaced by a newer one doesn't count as a drop.
 - Joining a lobby over REST runs in the room's queue, so a join and the host's start can never overlap: a player is either in the game or turned away with `gameAlreadyStarted`.

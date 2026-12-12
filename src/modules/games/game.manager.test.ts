@@ -607,3 +607,52 @@ describe("GameManager.join (G2, G8)", () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+describe("GameManager.start (questions picked in the queue)", () => {
+  let store: ReturnType<typeof memoryStore>;
+  let manager: GameManager;
+
+  beforeEach(() => {
+    store = memoryStore([makeLobby(3, { questionCount: 3 })]);
+    manager = new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+  });
+  afterEach(() => manager.stop());
+
+  it("asks for questionCount + 5 questions for the room's category, then starts", async () => {
+    const pick = vi.fn(async () => makeQuestions(8));
+
+    const result = await manager.start(ROOM, "p1", pick);
+
+    expect(result.ok).toBe(true);
+    expect(pick).toHaveBeenCalledWith(expect.objectContaining({ categoryId: null }), 3 + 5);
+    expect(manager.getRoom(ROOM)?.status).toBe("inProgress");
+  });
+
+  it("never reads the question bank for a start the engine would refuse", async () => {
+    const pick = vi.fn(async () => makeQuestions(8));
+
+    await expect(manager.start(ROOM, "p2", pick)).resolves.toEqual({
+      ok: false,
+      code: "notHost",
+    });
+    await manager.start(ROOM, "p1", pick);
+    await expect(manager.start(ROOM, "p1", pick)).resolves.toEqual({
+      ok: false,
+      code: "gameAlreadyStarted",
+    });
+    await expect(manager.start("nope", "p1", pick)).resolves.toEqual({
+      ok: false,
+      code: "roomNotFound",
+    });
+    // Only the one start that went ahead read the bank.
+    expect(pick).toHaveBeenCalledOnce();
+  });
+
+  it("refuses when the bank has too few questions, saying how many there are", async () => {
+    const result = await manager.start(ROOM, "p1", async () => makeQuestions(4));
+
+    expect(result).toMatchObject({ ok: false, code: "notEnoughQuestions" });
+    expect(!result.ok && result.message).toContain("4 available");
+    expect(manager.getRoom(ROOM)?.status).toBe("waiting");
+  });
+});
