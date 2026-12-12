@@ -4,11 +4,13 @@ import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { PrismaGameStore } from "./modules/game-store/prisma-game-store.js";
 import { GameManager } from "./modules/games/game.manager.js";
+import type { ClientToServerEvents, ServerToClientEvents } from "./shared/events.js";
 import { logger } from "./utils/logger.js";
 
 const httpServer = createServer(app);
 
-const io = new Server(httpServer, {
+// Typed from the shared event lists, so an event name or payload the frontend doesn't know won't compile.
+const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
   cors: { origin: env.FRONTEND_ORIGIN },
   maxHttpBufferSize: 10_000,
 });

@@ -5,37 +5,45 @@
 // Values are camelCase and match the database enums. Times are milliseconds since 1970 (Date.now()).
 
 import type { ErrorCode } from "../../shared/errors.js";
+import type {
+  DecidedBy,
+  GamePhase,
+  GameSettings,
+  OptionId,
+  PlayerEvents,
+  PlayerStatus,
+  QuestionEndReason,
+  RoomEndReason,
+  RoomEvents,
+} from "../../shared/events.js";
+
+// The messages and the values in them are shared with the frontend (src/shared/events.ts).
+export type {
+  DecidedBy,
+  GamePhase,
+  GameSettings,
+  OptionId,
+  PlayerEvents,
+  PlayerStatus,
+  QuestionEndReason,
+  RoomEndReason,
+  RoomEvents,
+  SafeOption,
+} from "../../shared/events.js";
 
 // ─── Values ──────────────────────────────────────────────────────────
 
 export type RoomStatus = "waiting" | "inProgress" | "finished" | "closed";
-export type GamePhase = "main" | "shootout";
 // Where the room is right now, so a refresh shows the right screen (§24.1).
 export type Stage = "lobby" | "question" | "reveal" | "shootoutIntro" | "results";
-export type RoomEndReason = "completed" | "hostEnded" | "abandoned" | "serverRestart";
-export type DecidedBy = "score" | "shootout" | "shared";
-export type PlayerStatus = "active" | "left";
 // "spectator": a host who runs and watches the game but never answers, scores or ranks.
 export type PlayerRole = "player" | "spectator";
 export type ConnectionStatus = "connected" | "disconnected";
 export type ShootoutStatus = "none" | "contender" | "out" | "winner";
 export type QuestionStatus = "pending" | "active" | "answered" | "unanswered";
-export type QuestionEndReason = "correctAnswer" | "timeout" | "allLockedOut" | "gameEnded";
 export type Difficulty = "easy" | "medium" | "hard";
 
-// Per-game option ids, given after shuffling, so an id says nothing about the answer (G7).
-export type OptionId = "a" | "b" | "c" | "d";
-
 // ─── Room state (one per room, kept in memory during play) ───────────
-
-export type GameSettings = {
-  // null = Mixed Bag.
-  categoryId: string | null;
-  questionCount: number;
-  questionDurationSec: number;
-  revealDurationSec: number;
-  maxPlayers: number;
-};
 
 export type PlayerState = {
   id: string;
@@ -172,90 +180,6 @@ export type Timer =
   | { slot: "hostTransfer"; kind: "hostTransfer"; hostPlayerId: string }
   // Every player has been disconnected for 10 minutes (G3).
   | { slot: "abandon"; kind: "abandon" };
-
-// ─── Messages to players ─────────────────────────────────────────────
-// Phase 5 sends these over Socket.IO and will move them into src/shared/ for the frontend.
-
-export type SafeOption = { id: OptionId; text: string };
-
-// Sent to everyone in the room.
-export type RoomEvents = {
-  "room:playerJoined": { playerId: string; displayName: string; stateVersion: number };
-  "room:playerLeft": { playerId: string; stateVersion: number };
-  "room:playerDisconnected": { playerId: string; stateVersion: number };
-  "room:playerReconnected": { playerId: string; stateVersion: number };
-  "room:hostChanged": { hostPlayerId: string; stateVersion: number };
-  "game:started": {
-    settings: GameSettings;
-    totalQuestions: number;
-    firstQuestionAt: number;
-    stateVersion: number;
-  };
-  // Never contains the correct option (G7).
-  "question:new": {
-    questionId: string;
-    phase: GamePhase;
-    // 1-based number within its phase, and how many there are (5 = the shootout maximum).
-    number: number;
-    total: number;
-    shootoutQuestion: number | null;
-    text: string;
-    options: SafeOption[];
-    startedAt: number;
-    endsAt: number;
-    serverNow: number;
-    // Who may answer: everyone active in the main game, the contenders in a shootout.
-    eligiblePlayerIds: string[];
-    stateVersion: number;
-  };
-  // Never names the winner and never carries scores (§24.1).
-  "question:closed": {
-    questionId: string;
-    endReason: QuestionEndReason;
-    correctOptionId: OptionId;
-    explanation: string;
-    nextQuestionAt: number;
-    stateVersion: number;
-  };
-  "shootout:started": {
-    contenderIds: string[];
-    tiedScore: number;
-    winsNeeded: number;
-    maxQuestions: number;
-    firstQuestionAt: number;
-    stateVersion: number;
-  };
-  "shootout:finished": {
-    result: "won" | "shared";
-    winnerIds: string[];
-    // Final shootout points per contender, shown only now that it is over.
-    points: Record<string, number>;
-    questionsPlayed: number;
-    stateVersion: number;
-  };
-  // The only message with everyone's scores (§24.1).
-  "game:finished": {
-    endReason: RoomEndReason;
-    decidedBy: DecidedBy;
-    winnerIds: string[];
-    // Answering players only: a spectating host is never ranked.
-    standings: { playerId: string; displayName: string; score: number; status: PlayerStatus }[];
-    shootout: {
-      contenderIds: string[];
-      points: Record<string, number>;
-      questionsPlayed: number;
-    } | null;
-    stateVersion: number;
-  };
-};
-
-// Sent to one player only.
-export type PlayerEvents = {
-  // The result of their own answer. Only the winner ever gets correct: true.
-  "answer:feedback": { questionId: string; correct: boolean; lockedOut: boolean };
-  // Their own score (and shootout points), never anyone else's.
-  "score:update": { score: number; shootoutPoints: number };
-};
 
 // ─── Outputs ─────────────────────────────────────────────────────────
 

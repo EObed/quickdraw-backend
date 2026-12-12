@@ -121,6 +121,13 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Finished **and closed** rooms are deleted 7 days after they ended, with their players, questions and answers.
 - Finished and closed rooms are also dropped from the server's memory; they can still be loaded from the database until they are deleted.
 
+### Realtime events (G18, G19)
+
+- Event names and payloads live in `src/shared/events.ts`, which the frontend copies.
+- Every client event ends with an acknowledgement: `{ ok: true, data }` or `{ ok: false, code, message }`.
+- `room:join` sends nothing: the socket's ticket already says which player and room it is for.
+- The full room state comes back in the `room:join` acknowledgement, and the server can also push it at any time as a `room:state` event.
+
 ### Room codes (G12)
 
 - 6 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no look-alikes such as 0/O or 1/I/L), made with `crypto.randomInt`.

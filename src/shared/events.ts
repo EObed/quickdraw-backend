@@ -1,0 +1,132 @@
+// Socket.IO events shared with the frontend (guide §8, G19, G21). Event names are camelCase after the
+// colon (README Decisions). Times are milliseconds since 1970. Every broadcast carries a rising
+// stateVersion, so a client can tell when it has missed one.
+
+import type { ApiResponse } from "./api.js";
+
+// ─── Values used in the messages ─────────────────────────────────────
+
+// Per-game option ids, given after shuffling, so an id says nothing about the answer (G7).
+export type OptionId = "a" | "b" | "c" | "d";
+export type GamePhase = "main" | "shootout";
+export type QuestionEndReason = "correctAnswer" | "timeout" | "allLockedOut" | "gameEnded";
+export type RoomEndReason = "completed" | "hostEnded" | "abandoned" | "serverRestart";
+export type DecidedBy = "score" | "shootout" | "shared";
+export type PlayerStatus = "active" | "left";
+
+export type GameSettings = {
+  // null = Mixed Bag.
+  categoryId: string | null;
+  questionCount: number;
+  questionDurationSec: number;
+  revealDurationSec: number;
+  maxPlayers: number;
+};
+
+export type SafeOption = { id: OptionId; text: string };
+
+// ─── Server → everyone in the room ───────────────────────────────────
+
+export type RoomEvents = {
+  "room:playerJoined": { playerId: string; displayName: string; stateVersion: number };
+  "room:playerLeft": { playerId: string; stateVersion: number };
+  "room:playerDisconnected": { playerId: string; stateVersion: number };
+  "room:playerReconnected": { playerId: string; stateVersion: number };
+  "room:hostChanged": { hostPlayerId: string; stateVersion: number };
+  "game:started": {
+    settings: GameSettings;
+    totalQuestions: number;
+    firstQuestionAt: number;
+    stateVersion: number;
+  };
+  // Never contains the correct option (G7).
+  "question:new": {
+    questionId: string;
+    phase: GamePhase;
+    // 1-based number within its phase, and how many there are (5 = the shootout maximum).
+    number: number;
+    total: number;
+    shootoutQuestion: number | null;
+    text: string;
+    options: SafeOption[];
+    startedAt: number;
+    endsAt: number;
+    serverNow: number;
+    // Who may answer: everyone active in the main game, the contenders in a shootout.
+    eligiblePlayerIds: string[];
+    stateVersion: number;
+  };
+  // Never names the winner and never carries scores (§24.1).
+  "question:closed": {
+    questionId: string;
+    endReason: QuestionEndReason;
+    correctOptionId: OptionId;
+    explanation: string;
+    nextQuestionAt: number;
+    stateVersion: number;
+  };
+  "shootout:started": {
+    contenderIds: string[];
+    tiedScore: number;
+    winsNeeded: number;
+    maxQuestions: number;
+    firstQuestionAt: number;
+    stateVersion: number;
+  };
+  "shootout:finished": {
+    result: "won" | "shared";
+    winnerIds: string[];
+    // Final shootout points per contender, shown only now that it is over.
+    points: Record<string, number>;
+    questionsPlayed: number;
+    stateVersion: number;
+  };
+  // The only message with everyone's scores (§24.1).
+  "game:finished": {
+    endReason: RoomEndReason;
+    decidedBy: DecidedBy;
+    winnerIds: string[];
+    // Answering players only: a spectating host is never ranked.
+    standings: { playerId: string; displayName: string; score: number; status: PlayerStatus }[];
+    shootout: {
+      contenderIds: string[];
+      points: Record<string, number>;
+      questionsPlayed: number;
+    } | null;
+    stateVersion: number;
+  };
+};
+
+// ─── Server → one player ─────────────────────────────────────────────
+
+export type PlayerEvents = {
+  // The result of their own answer. Only the winner ever gets correct: true.
+  "answer:feedback": { questionId: string; correct: boolean; lockedOut: boolean };
+  // Their own score (and shootout points), never anyone else's.
+  "score:update": { score: number; shootoutPoints: number };
+};
+
+// ─── Client → server ─────────────────────────────────────────────────
+
+// Every client event ends with an acknowledgement callback: `{ ok: true, data }` or
+// `{ ok: false, code, message }` (G18). Results arrive as the events above, so most acks carry no data.
+export type Ack<T = null> = (response: ApiResponse<T>) => void;
+
+export type AnswerSubmitPayload = { questionId: string; optionId: OptionId };
+
+export type ClientToServerEvents = {
+  // No payload: the socket's ticket already says which player and room it is for (decided
+  // 2026-12-12). Phase 5.2 types the reply as the full room state.
+  "room:join": (ack: Ack<unknown>) => void;
+  "room:leave": (ack: Ack) => void;
+  // Host only.
+  "game:start": (ack: Ack) => void;
+  "game:end": (ack: Ack) => void;
+  "answer:submit": (payload: AnswerSubmitPayload, ack: Ack) => void;
+};
+
+export type ServerToClientEvents = {
+  [E in keyof RoomEvents]: (payload: RoomEvents[E]) => void;
+} & {
+  [E in keyof PlayerEvents]: (payload: PlayerEvents[E]) => void;
+};
