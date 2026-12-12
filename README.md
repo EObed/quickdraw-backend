@@ -13,16 +13,17 @@ pnpm dev               # http://localhost:4000/api/health
 
 ## Scripts
 
-| Script                                       | What it does                                                                                  |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm dev`                                   | Run the server with reload                                                                    |
-| `pnpm build` / `pnpm start`                  | Compile to `dist/` and run it                                                                 |
-| `pnpm lint` / `pnpm typecheck` / `pnpm test` | Checks (Vitest for tests)                                                                     |
-| `pnpm test:coverage`                         | Tests plus a coverage report (which code no test runs); HTML in `coverage/`                   |
-| `pnpm db:migrate`                            | Create/apply a migration (`prisma migrate dev`)                                               |
-| `pnpm db:studio`                             | Browse the database                                                                           |
-| `pnpm bots [--bots N] [--tie]`               | Bots play a game against a running server (`--tie`: the host ends at 0–0, so a shootout runs) |
-| `pnpm sentry:test`                           | Sends one test error to Sentry (needs `SENTRY_DSN`)                                           |
+| Script                                           | What it does                                                                                              |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                       | Run the server with reload                                                                                |
+| `pnpm build` / `pnpm start`                      | Compile to `dist/` and run it                                                                             |
+| `pnpm lint` / `pnpm typecheck` / `pnpm test`     | Checks (Vitest for tests)                                                                                 |
+| `pnpm test:coverage`                             | Tests plus a coverage report (which code no test runs); HTML in `coverage/`                               |
+| `pnpm db:migrate`                                | Create/apply a migration (`prisma migrate dev`)                                                           |
+| `pnpm db:studio`                                 | Browse the database                                                                                       |
+| `pnpm bots [--bots N] [--tie]`                   | Bots play a game against a running server (`--tie`: the host ends at 0–0, so a shootout runs)             |
+| `pnpm sentry:test`                               | Sends one test error to Sentry (needs `SENTRY_DSN`)                                                       |
+| `pnpm load [--rooms 10] [--bots 8] [--rounds 3]` | Load test: the server in-process, rounds of bot games at once; fails on any logged error or memory growth |
 
 ## Layout (guide §4)
 

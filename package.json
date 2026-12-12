@@ -18,6 +18,7 @@
     "questions:check": "tsx src/scripts/check-questions.ts",
     "bots": "tsx src/scripts/bots.ts",
     "sentry:test": "tsx src/scripts/sentry-test.ts",
+    "load": "tsx --expose-gc src/scripts/load-test.ts",
     "postinstall": "prisma generate"
   },
   "author": "Obed",
