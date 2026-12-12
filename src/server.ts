@@ -27,6 +27,8 @@ io.on("connection", (socket) => {
 // Games that were running when the server stopped are taken back before anyone can connect (G10).
 const recovered = await games.recover();
 logger.info(recovered, "recovered running games");
+// Closes idle lobbies and deletes old rooms now and every 15 minutes (G11).
+games.startCleanup();
 
 httpServer.listen(env.PORT, () => {
   logger.info(`QuickDraw API listening on http://localhost:${env.PORT}`);

@@ -11,4 +11,9 @@ export interface GameStore {
   save(before: RoomState, after: RoomState): Promise<void>;
   // The ids of every room with a game in progress, for restart recovery (G10).
   inProgressRoomIds(): Promise<string[]>;
+  // The ids of every lobby with no activity after `time`, for the cleanup sweep (G11).
+  idleLobbyIds(time: number): Promise<string[]>;
+  // Deletes every finished or closed room that ended before `time`, with its players, questions and
+  // answers (G11). Returns how many rooms were deleted.
+  deleteEndedBefore(time: number): Promise<number>;
 }

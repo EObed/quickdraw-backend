@@ -8,6 +8,8 @@ import {
   HOST_TRANSFER_MS,
   hostTransferDue,
   leave,
+  LOBBY_IDLE_MS,
+  lobbyExpired,
   playerDisconnected,
   playerJoined,
   playerReconnected,
@@ -2396,5 +2398,37 @@ describe("serverRestarted (restart recovery, G10)", () => {
     const done = expectOk(endGame(finished.state, { playerId: "p1" }, ctxAt(START + 2_000))).state;
     expect(done.status).toBe("finished");
     expect(restart(done)).toEqual({ ok: true, state: done, effects: [] });
+  });
+});
+
+describe("lobbyExpired (cleanup sweep, G11)", () => {
+  const ctxAt = (now: number) => makeContext({ now });
+
+  it("closes a lobby with no activity for 2 hours; it stays on the lobby stage", () => {
+    const lobby = makeLobby(2);
+    const result = expectOk(lobbyExpired(lobby, ctxAt(lobby.lastActivityAt + LOBBY_IDLE_MS)));
+
+    expect(result.state).toMatchObject({
+      status: "closed",
+      stage: "lobby",
+      endedAt: lobby.lastActivityAt + LOBBY_IDLE_MS,
+    });
+    expect(result.effects).toEqual([]);
+  });
+
+  it("leaves a lobby open if something happened in the last 2 hours", () => {
+    const lobby = makeLobby(2);
+    // Someone joined after the sweep picked the lobby out.
+    const later = { ...lobby, lastActivityAt: lobby.lastActivityAt + 60_000 };
+    const result = lobbyExpired(later, ctxAt(lobby.lastActivityAt + LOBBY_IDLE_MS));
+    expect(result).toEqual({ ok: true, state: later, effects: [] });
+  });
+
+  it("changes nothing in a game that has started", () => {
+    const game = expectOk(
+      startGame(makeLobby(2), { playerId: "p1", questions: makeQuestions(15) }, makeContext()),
+    ).state;
+    const result = lobbyExpired(game, ctxAt(START + LOBBY_IDLE_MS * 10));
+    expect(result).toEqual({ ok: true, state: game, effects: [] });
   });
 });

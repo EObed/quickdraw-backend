@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logger } from "../../utils/logger.js";
-import { ABANDON_MS, ANSWER_GRACE_MS, HOST_TRANSFER_MS, SHOOTOUT_INTRO_MS } from "./game.engine.js";
-import { GameManager } from "./game.manager.js";
+import {
+  ABANDON_MS,
+  ANSWER_GRACE_MS,
+  HOST_TRANSFER_MS,
+  LOBBY_IDLE_MS,
+  SHOOTOUT_INTRO_MS,
+} from "./game.engine.js";
+import { CLEANUP_INTERVAL_MS, ENDED_ROOM_KEEP_MS, GameManager } from "./game.manager.js";
 import { AppError } from "../../utils/app-error.js";
 import {
   makeLobby,
@@ -10,7 +16,7 @@ import {
   seededRandom,
   START,
 } from "./engine-test-helpers.js";
-import type { BroadcastEffect, SendEffect } from "./game.types.js";
+import type { BroadcastEffect, RoomState, SendEffect } from "./game.types.js";
 
 const ROOM = "room-1";
 const QUESTION_MS = 20_000;
@@ -415,6 +421,110 @@ describe("GameManager.recover (restart recovery, G10)", () => {
       { roomId: "missing", code: "roomNotFound" },
       "recovering a game failed",
     );
+    manager.stop();
+    logged.mockRestore();
+  });
+});
+
+describe("GameManager.cleanup (cleanup sweep, G11)", () => {
+  const DAY = 24 * 60 * 60_000;
+  const NOW = START + 30 * DAY;
+  const room = (id: string, changes: Partial<RoomState>): RoomState => ({
+    ...makeLobby(2),
+    id,
+    ...changes,
+  });
+
+  // Rooms of every kind and age, all saved in the store.
+  function rooms() {
+    return memoryStore([
+      room("idle-lobby", { lastActivityAt: NOW - LOBBY_IDLE_MS }),
+      room("busy-lobby", { lastActivityAt: NOW - LOBBY_IDLE_MS + 1 }),
+      room("old-finished", { status: "finished", endedAt: NOW - ENDED_ROOM_KEEP_MS - 1 }),
+      room("new-finished", { status: "finished", endedAt: NOW - ENDED_ROOM_KEEP_MS }),
+      room("old-closed", { status: "closed", endedAt: NOW - ENDED_ROOM_KEEP_MS - 1 }),
+      room("old-game", { status: "inProgress", lastActivityAt: NOW - 20 * DAY }),
+    ]);
+  }
+
+  beforeEach(() => vi.useFakeTimers({ now: NOW }));
+  afterEach(() => vi.useRealTimers());
+
+  it("closes idle lobbies and deletes rooms that ended more than 7 days ago", async () => {
+    const store = rooms();
+    const manager = new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+
+    const counts = await manager.cleanup();
+
+    expect(counts).toMatchObject({ lobbiesClosed: 1, roomsDeleted: 2 });
+    expect(store.saved.get("idle-lobby")).toMatchObject({ status: "closed", endedAt: NOW });
+    expect(store.saved.get("busy-lobby")?.status).toBe("waiting");
+    expect([...store.saved.keys()].sort()).toEqual([
+      "busy-lobby",
+      "idle-lobby",
+      "new-finished",
+      "old-game",
+    ]);
+  });
+
+  it("drops finished and closed rooms from memory, but not running ones", async () => {
+    const store = rooms();
+    const manager = new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+    for (const id of ["new-finished", "old-game", "busy-lobby"]) {
+      manager.addRoom(store.saved.get(id)!);
+    }
+
+    const counts = await manager.cleanup();
+
+    // The new-finished room, and the idle lobby the sweep has just closed.
+    expect(counts.roomsForgotten).toBe(2);
+    expect(manager.getRoom("new-finished")).toBeUndefined();
+    expect(manager.getRoom("idle-lobby")).toBeUndefined();
+    expect(manager.getRoom("old-game")).toBeDefined();
+    expect(manager.getRoom("busy-lobby")).toBeDefined();
+    // Still in the database, so it can be loaded again.
+    await manager.dispatch("new-finished", { type: "leave", playerId: "p2" });
+    expect(manager.getRoom("new-finished")?.status).toBe("finished");
+  });
+
+  it("runs once at the start and then every 15 minutes, until stopped", async () => {
+    const store = rooms();
+    const manager = new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+    const sweep = vi.spyOn(manager, "cleanup");
+
+    manager.startCleanup();
+    expect(sweep).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(CLEANUP_INTERVAL_MS);
+    expect(sweep).toHaveBeenCalledTimes(2);
+
+    manager.stop();
+    await vi.advanceTimersByTimeAsync(CLEANUP_INTERVAL_MS * 4);
+    expect(sweep).toHaveBeenCalledTimes(2);
+  });
+
+  it("does nothing if a sweep is already running", async () => {
+    const store = rooms();
+    const manager = new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+
+    const [first, second] = await Promise.all([manager.cleanup(), manager.cleanup()]);
+
+    expect(first.lobbiesClosed).toBe(1);
+    expect(second).toEqual({ lobbiesClosed: 0, roomsDeleted: 0, roomsForgotten: 0 });
+  });
+
+  it("logs a sweep that fails and tries again next time", async () => {
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const store = rooms();
+    store.idleLobbyIds = async () => {
+      throw new Error("database down");
+    };
+    const manager = new GameManager({ store, deliver: () => {}, allowSoloStart: false });
+
+    manager.startCleanup();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(logged).toHaveBeenCalledWith({ err: expect.any(Error) }, "cleanup sweep failed");
+    // The failed sweep released its lock.
+    await expect(manager.cleanup()).rejects.toThrow("database down");
     manager.stop();
     logged.mockRestore();
   });

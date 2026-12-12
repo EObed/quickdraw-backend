@@ -654,6 +654,13 @@ function stopGame(
 
 // ─── Leaving and host changes (G2, G3) ───────────────────────────────
 
+// Closes a lobby for good: its code stops working. Only lobbies close (a game finishes instead), so
+// the stage stays "lobby". Changes `state` in place; callers pass their own copy.
+function closeLobby(state: RoomState, ctx: EngineContext): void {
+  state.status = "closed";
+  state.endedAt = ctx.now;
+}
+
 // Makes the earliest-joined connected answering player the host (G3). If nobody is connected, the
 // earliest-joined answering player still in the room takes it; if nobody is left, there is no host.
 // Changes `state` in place; callers pass their own copy.
@@ -703,10 +710,7 @@ export function leave(
   if (wasHost) effects.push(...transferHost(state));
 
   if (state.status === "waiting") {
-    if (state.players.length === 0) {
-      state.status = "closed";
-      state.endedAt = ctx.now;
-    }
+    if (state.players.length === 0) closeLobby(state, ctx);
     return { ok: true, state, effects: [...effects, ...startAbandonTimer(current, state, ctx)] };
   }
 
@@ -828,8 +832,7 @@ export function abandonDue(current: RoomState, ctx: EngineContext): EngineResult
   const state = structuredClone(current);
   state.lastActivityAt = ctx.now;
   if (state.status === "waiting") {
-    state.status = "closed";
-    state.endedAt = ctx.now;
+    closeLobby(state, ctx);
     return { ok: true, state, effects: [] };
   }
   return { ok: true, state, effects: stopGame(state, "abandoned", ctx) };
@@ -940,4 +943,20 @@ function timersFor(state: RoomState): Effect[] {
     });
   }
   return effects;
+}
+
+// ─── Cleanup (G11) ───────────────────────────────────────────────────
+
+// A lobby with no activity for this long is closed by the cleanup sweep (G11).
+export const LOBBY_IDLE_MS = 2 * 60 * 60_000;
+
+// The cleanup sweep found a lobby that looked idle for LOBBY_IDLE_MS (G11): close it. The time is
+// checked again here, so a lobby someone joined in the meantime stays open.
+export function lobbyExpired(current: RoomState, ctx: EngineContext): EngineResult {
+  if (current.status !== "waiting" || ctx.now - current.lastActivityAt < LOBBY_IDLE_MS) {
+    return { ok: true, state: current, effects: [] };
+  }
+  const state = structuredClone(current);
+  closeLobby(state, ctx);
+  return { ok: true, state, effects: [] };
 }

@@ -152,7 +152,9 @@ export type EngineAction =
   | { type: "playerReconnected"; playerId: string }
   | { type: "timerFired"; timer: Timer }
   // The server has just started and is taking this room back from the database (G10).
-  | { type: "serverRestarted" };
+  | { type: "serverRestarted" }
+  // The cleanup sweep found a lobby idle for 2 hours (G11).
+  | { type: "lobbyExpired" };
 
 // ─── Timers ──────────────────────────────────────────────────────────
 

@@ -39,6 +39,22 @@ export class PrismaGameStore implements GameStore {
     return rooms.map((room) => room.id);
   }
 
+  async idleLobbyIds(time: number): Promise<string[]> {
+    const rooms = await prisma.gameRoom.findMany({
+      where: { status: "waiting", lastActivityAt: { lte: new Date(time) } },
+      select: { id: true },
+    });
+    return rooms.map((room) => room.id);
+  }
+
+  // Players, questions and answers go with the room (onDelete: Cascade).
+  async deleteEndedBefore(time: number): Promise<number> {
+    const { count } = await prisma.gameRoom.deleteMany({
+      where: { status: { in: ["finished", "closed"] }, endedAt: { lt: new Date(time) } },
+    });
+    return count;
+  }
+
   // Write-through (G8): compares the room before and after one action and writes only what changed,
   // in one transaction. Two database rules back up the engine: a question leaves "active" only if it
   // is still active (so there can never be two winners), and a player has one answer per question.
@@ -275,8 +291,9 @@ function stageOf(
   questions: GameQuestionState[],
   currentQuestionIndex: number,
 ): Stage {
-  if (status === "waiting") return "lobby";
-  if (status === "finished" || status === "closed") return "results";
+  // Only lobbies close; a game finishes instead.
+  if (status === "waiting" || status === "closed") return "lobby";
+  if (status === "finished") return "results";
   if (questions[currentQuestionIndex]?.status === "active") return "question";
   const shootoutStarted = questions.some((q) => q.phase === "shootout" && q.status !== "pending");
   if (phase === "shootout" && !shootoutStarted) return "shootoutIntro";

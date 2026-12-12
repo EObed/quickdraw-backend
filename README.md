@@ -114,6 +114,13 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Any other game carries on. The restart dropped every socket, so everyone is marked disconnected from the boot time until their browser reconnects (the 60-second host and 10-minute abandon rules then apply as usual).
 - Every timer is set again for the time left. A question whose time ran out while the server was down closes as a timeout, with its reveal, and the game moves on.
 
+### Cleanup (G11)
+
+- A sweep runs in the server at boot and every 15 minutes (the free tier has no cron).
+- A lobby with no activity for 2 hours is closed, and its code stops working.
+- Finished **and closed** rooms are deleted 7 days after they ended, with their players, questions and answers.
+- Finished and closed rooms are also dropped from the server's memory; they can still be loaded from the database until they are deleted.
+
 ### Room codes (G12)
 
 - 6 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no look-alikes such as 0/O or 1/I/L), made with `crypto.randomInt`.

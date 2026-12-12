@@ -99,5 +99,19 @@ export function memoryStore(rooms: RoomState[] = []) {
     },
     inProgressRoomIds: async () =>
       [...saved.values()].filter((room) => room.status === "inProgress").map((room) => room.id),
+    idleLobbyIds: async (time: number) =>
+      [...saved.values()]
+        .filter((room) => room.status === "waiting" && room.lastActivityAt <= time)
+        .map((room) => room.id),
+    deleteEndedBefore: async (time: number) => {
+      const old = [...saved.values()].filter(
+        (room) =>
+          (room.status === "finished" || room.status === "closed") &&
+          room.endedAt !== null &&
+          room.endedAt < time,
+      );
+      for (const room of old) saved.delete(room.id);
+      return old.length;
+    },
   };
 }

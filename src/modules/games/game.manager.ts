@@ -12,6 +12,8 @@ import {
   endGame,
   hostTransferDue,
   leave,
+  LOBBY_IDLE_MS,
+  lobbyExpired,
   playerDisconnected,
   playerJoined,
   playerReconnected,
@@ -35,6 +37,12 @@ import type {
 import type { GameStore } from "./game.store.js";
 import { RoomQueue } from "./room-queue.js";
 
+// How long finished and closed rooms stay in the database before the sweep deletes them (G11; closed
+// rooms too, decided 2026-12-12).
+export const ENDED_ROOM_KEEP_MS = 7 * 24 * 60 * 60_000;
+// How often the cleanup sweep runs, in-process: the free tier has no cron (G11).
+export const CLEANUP_INTERVAL_MS = 15 * 60_000;
+
 export type GameManagerOptions = {
   // Where rooms are loaded from and every change is saved (PrismaGameStore in the app).
   store: GameStore;
@@ -53,6 +61,8 @@ export class GameManager {
   // At most one timer per room and slot (G9).
   private readonly timers = new Map<string, Map<TimerSlot, NodeJS.Timeout>>();
   private readonly queue = new RoomQueue();
+  private cleanupTimer: NodeJS.Timeout | undefined;
+  private cleaning = false;
   private readonly store: GameStore;
   private readonly deliver: GameManagerOptions["deliver"];
   private readonly allowSoloStart: boolean;
@@ -137,9 +147,59 @@ export class GameManager {
     return counts;
   }
 
-  // Cancels every timer, e.g. when the server shuts down or at the end of a test.
+  // The cleanup sweep (G11): closes lobbies idle for 2 hours, deletes rooms that ended more than
+  // 7 days ago, and drops finished and closed rooms from memory (decided 2026-12-12; they can still
+  // be loaded from the database). A sweep that starts while another is running does nothing.
+  async cleanup(): Promise<{
+    lobbiesClosed: number;
+    roomsDeleted: number;
+    roomsForgotten: number;
+  }> {
+    const counts = { lobbiesClosed: 0, roomsDeleted: 0, roomsForgotten: 0 };
+    if (this.cleaning) return counts;
+    this.cleaning = true;
+    try {
+      // Through the engine and the room's queue like any other change, so the copy in memory stays
+      // the same as the database (G8).
+      for (const roomId of await this.store.idleLobbyIds(this.now() - LOBBY_IDLE_MS)) {
+        const result = await this.dispatch(roomId, { type: "lobbyExpired" });
+        if (result.ok && result.state.status === "closed") counts.lobbiesClosed++;
+      }
+
+      counts.roomsDeleted = await this.store.deleteEndedBefore(this.now() - ENDED_ROOM_KEEP_MS);
+
+      // Each room is dropped in its own queue, after any action already waiting for it.
+      for (const roomId of [...this.rooms.keys()]) {
+        const forgotten = await this.queue.run(roomId, () => {
+          const status = this.rooms.get(roomId)?.status;
+          if (status !== "finished" && status !== "closed") return false;
+          this.rooms.delete(roomId);
+          return true;
+        });
+        if (forgotten) counts.roomsForgotten++;
+      }
+      return counts;
+    } finally {
+      this.cleaning = false;
+    }
+  }
+
+  // Runs the cleanup sweep now and then every CLEANUP_INTERVAL_MS until stop().
+  startCleanup(): void {
+    const sweep = () => {
+      this.cleanup()
+        .then((counts) => logger.info(counts, "cleanup sweep done"))
+        .catch((error: unknown) => logger.error({ err: error }, "cleanup sweep failed"));
+    };
+    sweep();
+    this.cleanupTimer = setInterval(sweep, CLEANUP_INTERVAL_MS);
+  }
+
+  // Cancels every timer and the cleanup sweep, e.g. when the server shuts down or at the end of a test.
   stop(): void {
     for (const roomId of this.timers.keys()) this.clearAllTimers(roomId);
+    clearInterval(this.cleanupTimer);
+    this.cleanupTimer = undefined;
   }
 
   // How many timers are waiting, across all rooms. For tests and monitoring.
@@ -179,6 +239,8 @@ export class GameManager {
         return this.applyTimer(state, action.timer, ctx);
       case "serverRestarted":
         return serverRestarted(state, ctx);
+      case "lobbyExpired":
+        return lobbyExpired(state, ctx);
     }
   }
 
