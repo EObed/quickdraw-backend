@@ -127,6 +127,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Every client event ends with an acknowledgement: `{ ok: true, data }` or `{ ok: false, code, message }`.
 - `room:join` sends nothing: the socket's ticket already says which player and room it is for.
 - The full room state comes back in the `room:join` acknowledgement, and the server can also push it at any time as a `room:state` event.
+- The room state (`RoomStateData`) lists players without scores and only the player's own score, lock-out and shootout points. It holds the live question during a question, the last `question:closed` during a reveal (so a refresh shows the banner and leaks nothing, §24.1), the shootout's contenders once it starts, and the results once the game is over.
 
 ### Room codes (G12)
 

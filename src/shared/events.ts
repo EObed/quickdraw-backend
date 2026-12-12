@@ -106,6 +106,59 @@ export type PlayerEvents = {
   "score:update": { score: number; shootoutPoints: number };
 };
 
+// ─── The full room state ─────────────────────────────────────────────
+
+// Where the room is, so a refresh shows the right screen (§24.1).
+export type Stage = "lobby" | "question" | "reveal" | "shootoutIntro" | "results";
+export type RoomStatus = "waiting" | "inProgress" | "finished" | "closed";
+export type PlayerRole = "player" | "spectator";
+export type ConnectionStatus = "connected" | "disconnected";
+export type ShootoutStatus = "none" | "contender" | "out" | "winner";
+
+// Everything one player needs to draw the room after joining or reconnecting (G19, §24.1): the
+// room:join acknowledgement's data and the room:state event. The client replaces what it holds with
+// this instead of replaying missed events. Each optional part is filled only on the screen that
+// needs it; otherwise it is null. Never anyone else's score until the results.
+export type RoomStateData = {
+  roomCode: string;
+  status: RoomStatus;
+  stage: Stage;
+  phase: GamePhase;
+  settings: GameSettings;
+  hostPlayerId: string | null;
+  // In join order. No scores.
+  players: {
+    id: string;
+    displayName: string;
+    isHost: boolean;
+    role: PlayerRole;
+    status: PlayerStatus;
+    connection: ConnectionStatus;
+  }[];
+  // Only this player's own score and shootout points.
+  me: {
+    playerId: string;
+    role: PlayerRole;
+    score: number;
+    shootoutStatus: ShootoutStatus;
+    shootoutPoints: number;
+    // Their attempt at the current question: "wrong" means locked out.
+    attempt: "none" | "wrong" | "correct";
+  };
+  // The live question, exactly as question:new sent it (never the answer). Stage "question" only.
+  question: Omit<RoomEvents["question:new"], "serverNow" | "stateVersion"> | null;
+  // The question that just closed, exactly as question:closed sent it. Stage "reveal" only.
+  lastClosed: Omit<RoomEvents["question:closed"], "stateVersion"> | null;
+  // Once a shootout has started: who is in it and its rules.
+  shootout: { contenderIds: string[]; winsNeeded: number; maxQuestions: number } | null;
+  // The final results, exactly as game:finished sent them. Once the game has finished only.
+  results: Omit<RoomEvents["game:finished"], "stateVersion"> | null;
+  // When the next question (or the first shootout question) goes live, during a reveal or intro.
+  nextQuestionAt: number | null;
+  serverNow: number;
+  stateVersion: number;
+};
+
 // ─── Client → server ─────────────────────────────────────────────────
 
 // The socket handshake's `auth`: a fresh ticket from POST /api/rooms/:code/socket-ticket for every
@@ -120,8 +173,8 @@ export type AnswerSubmitPayload = { questionId: string; optionId: OptionId };
 
 export type ClientToServerEvents = {
   // No payload: the socket's ticket already says which player and room it is for (decided
-  // 2026-12-12). Phase 5.2 types the reply as the full room state.
-  "room:join": (ack: Ack<unknown>) => void;
+  // 2026-12-12). The reply is the full room state.
+  "room:join": (ack: Ack<RoomStateData>) => void;
   "room:leave": (ack: Ack) => void;
   // Host only.
   "game:start": (ack: Ack) => void;
@@ -134,6 +187,8 @@ export type ServerToClientEvents = {
 } & {
   [E in keyof PlayerEvents]: (payload: PlayerEvents[E]) => void;
 } & {
+  // The full room state, pushed when the server wants the client to start again from it.
+  "room:state": (payload: RoomStateData) => void;
   // This player connected somewhere else (another tab or device), so this socket is being dropped
   // (G15). Show "You joined from another tab" instead of reconnecting.
   "session:replaced": () => void;

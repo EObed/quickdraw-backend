@@ -3,6 +3,7 @@ import {
   ABANDON_MS,
   abandonDue,
   ANSWER_GRACE_MS,
+  buildRoomView,
   buildSnapshot,
   endGame,
   HOST_TRANSFER_MS,
@@ -2430,5 +2431,181 @@ describe("lobbyExpired (cleanup sweep, G11)", () => {
     ).state;
     const result = lobbyExpired(game, ctxAt(START + LOBBY_IDLE_MS * 10));
     expect(result).toEqual({ ok: true, state: game, effects: [] });
+  });
+});
+
+describe("buildRoomView (room:state, G19, §24.1)", () => {
+  const ctxAt = (now: number) => makeContext({ now });
+  const NOW = START + 2_000;
+
+  const startedGame = (lobby = makeLobby(3, { questionCount: 2 })) =>
+    expectOk(startGame(lobby, { playerId: "p1", questions: makeQuestions(7) }, makeContext()));
+  const liveOf = (state: RoomState) => state.questions[state.currentQuestionIndex]!;
+  const answer = (state: RoomState, playerId: string, correct: boolean, now = START + 1_000) => {
+    const live = liveOf(state);
+    const optionId = correct
+      ? live.snapshot.correctOptionId
+      : live.snapshot.options.find((o) => o.id !== live.snapshot.correctOptionId)!.id;
+    return expectOk(submitAnswer(state, { playerId, questionId: live.id, optionId }, ctxAt(now)));
+  };
+  // The payload of the broadcast for `event`, without its stateVersion.
+  function payloadOf(effects: Effect[], event: string): Record<string, unknown> {
+    const effect = effects.find((e) => e.type === "broadcast" && e.event === event);
+    if (!effect || effect.type !== "broadcast") throw new Error(`no ${event}`);
+    return without(effect.payload, "stateVersion");
+  }
+  // A copy of `object` without `key`.
+  const without = (object: object, key: string): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(object).filter(([k]) => k !== key));
+  const view = (state: RoomState, playerId = "p2") => buildRoomView(state, playerId, NOW)!;
+
+  it("shows a lobby: players without scores, my own details, nothing else", () => {
+    const lobby = makeLobby(2);
+    const player = (n: number) => ({
+      id: `p${n}`,
+      displayName: `Player ${n}`,
+      isHost: n === 1,
+      role: "player",
+      status: "active",
+      connection: "connected",
+    });
+
+    expect(view(lobby, "p1")).toEqual({
+      roomCode: "K7QX2M",
+      status: "waiting",
+      stage: "lobby",
+      phase: "main",
+      settings: lobby.settings,
+      hostPlayerId: "p1",
+      players: [player(1), player(2)],
+      me: {
+        playerId: "p1",
+        role: "player",
+        score: 0,
+        shootoutStatus: "none",
+        shootoutPoints: 0,
+        attempt: "none",
+      },
+      question: null,
+      lastClosed: null,
+      shootout: null,
+      results: null,
+      nextQuestionAt: null,
+      serverNow: NOW,
+      stateVersion: lobby.stateVersion,
+    });
+  });
+
+  it("is null for someone who is not in the room", () => {
+    expect(buildRoomView(makeLobby(2), "stranger", NOW)).toBeNull();
+  });
+
+  it("shows the live question exactly as question:new did, without the answer", () => {
+    const started = startedGame();
+    const expected = without(payloadOf(started.effects, "question:new"), "serverNow");
+
+    const shown = view(started.state);
+
+    expect(shown.question).toEqual(expected);
+    expect(shown.stateVersion).toBe(started.state.stateVersion);
+    expect(JSON.stringify(shown)).not.toContain("correctOptionId");
+    expect(shown.me.attempt).toBe("none");
+  });
+
+  it("shows my own lock-out while the question is live", () => {
+    const wrong = answer(startedGame().state, "p2", false).state;
+    expect(view(wrong, "p2").me.attempt).toBe("wrong");
+    expect(view(wrong, "p3").me.attempt).toBe("none");
+  });
+
+  it("shows the reveal exactly as question:closed did, and only my own score", () => {
+    const afterWrong = answer(startedGame().state, "p3", false).state;
+    const closed = answer(afterWrong, "p2", true, START + 1_500);
+
+    const winner = view(closed.state, "p2");
+    const loser = view(closed.state, "p3");
+
+    expect(winner.lastClosed).toEqual(payloadOf(closed.effects, "question:closed"));
+    expect(winner).toMatchObject({ stage: "reveal", question: null });
+    expect(winner.nextQuestionAt).toBe(closed.state.nextQuestionAt);
+    expect(winner.me).toMatchObject({ score: 1, attempt: "correct" });
+    expect(loser.me).toMatchObject({ score: 0, attempt: "wrong" });
+    // Nobody's view says who won or what anyone else scored.
+    expect(Object.keys(loser.players[0]!)).not.toContain("score");
+    expect(loser.lastClosed).toEqual(winner.lastClosed);
+  });
+
+  it("shows the shootout's contenders and rules from the intro on", () => {
+    // 1 main question nobody answers: all three tie on 0.
+    const started = startedGame(makeLobby(3, { questionCount: 1 }));
+    const live = liveOf(started.state);
+    const timedOut = expectOk(
+      questionDeadlinePassed(
+        started.state,
+        { questionId: live.id },
+        ctxAt(live.endsAt! + ANSWER_GRACE_MS),
+      ),
+    ).state;
+    const intro = expectOk(revealOver(timedOut, ctxAt(timedOut.nextQuestionAt!)));
+    const announced = payloadOf(intro.effects, "shootout:started");
+
+    const shown = view(intro.state);
+
+    expect(shown).toMatchObject({ stage: "shootoutIntro", phase: "shootout" });
+    expect(shown.shootout).toEqual({
+      contenderIds: announced.contenderIds,
+      winsNeeded: announced.winsNeeded,
+      maxQuestions: announced.maxQuestions,
+    });
+    expect(shown.nextQuestionAt).toBe(announced.firstQuestionAt);
+  });
+
+  describe("shows the results exactly as game:finished did", () => {
+    it("after a single top scorer wins", () => {
+      const { state } = startedGame(makeLobby(3, { questionCount: 1 }));
+      const closed = answer(state, "p2", true);
+      const finished = expectOk(revealOver(closed.state, ctxAt(closed.state.nextQuestionAt!)));
+
+      expect(finished.state.decidedBy).toBe("score");
+      expect(view(finished.state).results).toEqual(payloadOf(finished.effects, "game:finished"));
+    });
+
+    it("after an abandoned game with a shared win and a leaver", () => {
+      let state = startedGame(makeLobby(4, { questionCount: 2 })).state;
+      state = expectOk(leave(state, { playerId: "p4" }, ctxAt(START + 500))).state;
+      for (const id of ["p1", "p2", "p3"]) {
+        state = expectOk(playerDisconnected(state, { playerId: id }, ctxAt(START + 1_000))).state;
+      }
+      const finished = expectOk(abandonDue(state, ctxAt(START + 1_000 + ABANDON_MS)));
+
+      expect(finished.state.decidedBy).toBe("shared");
+      expect(view(finished.state).results).toEqual(payloadOf(finished.effects, "game:finished"));
+    });
+
+    it("after a shootout someone wins", () => {
+      const started = startedGame(makeLobby(2, { questionCount: 1 }));
+      // Nobody has scored, so the host ending the game starts a 0–0 shootout.
+      let state = expectOk(endGame(started.state, { playerId: "p1" }, ctxAt(START + 500))).state;
+      state = expectOk(shootoutIntroOver(state, ctxAt(state.nextQuestionAt!))).state;
+      let last = answer(state, "p2", true, state.lastActivityAt + 1_000);
+      last = expectOk(revealOver(last.state, ctxAt(last.state.nextQuestionAt!)));
+      last = answer(last.state, "p2", true, last.state.lastActivityAt + 1_000);
+      last = expectOk(revealOver(last.state, ctxAt(last.state.nextQuestionAt!)));
+
+      expect(last.state.decidedBy).toBe("shootout");
+      expect(view(last.state).results).toEqual(payloadOf(last.effects, "game:finished"));
+    });
+
+    it("after the host ends a shootout and the limit rule shares the win", () => {
+      const started = startedGame(makeLobby(3, { questionCount: 1 }));
+      let state = expectOk(endGame(started.state, { playerId: "p1" }, ctxAt(START + 500))).state;
+      state = expectOk(shootoutIntroOver(state, ctxAt(state.nextQuestionAt!))).state;
+      const finished = expectOk(
+        endGame(state, { playerId: "p1" }, ctxAt(state.lastActivityAt + 1)),
+      );
+
+      expect(finished.state.decidedBy).toBe("shared");
+      expect(view(finished.state).results).toEqual(payloadOf(finished.effects, "game:finished"));
+    });
   });
 });

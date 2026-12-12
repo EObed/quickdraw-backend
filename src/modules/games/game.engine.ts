@@ -2,6 +2,7 @@
 // Each one takes a RoomState, never changes it, and returns a new state plus effects (game.types.ts).
 
 import { SHOOTOUT_RESERVE } from "../../shared/game.js";
+import type { RoomStateData } from "../../shared/events.js";
 import type {
   EngineContext,
   EngineResult,
@@ -197,24 +198,10 @@ function activateQuestion(state: RoomState, index: number, ctx: EngineContext): 
   state.nextQuestionAt = null;
   state.lastActivityAt = ctx.now;
 
-  const phaseQuestions = state.questions.filter((q) => q.phase === question.phase);
-  const eligible = eligiblePlayers(state, question);
-
   return [
     broadcast("question:new", {
-      questionId: question.id,
-      phase: question.phase,
-      number: phaseQuestions.indexOf(question) + 1,
-      // In a shootout: the reserved questions actually available (2–5).
-      total: phaseQuestions.length,
-      shootoutQuestion: question.shootoutQuestion,
-      text: question.snapshot.text,
-      // Only id and text: never correctOptionId (G7).
-      options: question.snapshot.options.map(({ id, text }) => ({ id, text })),
-      startedAt: ctx.now,
-      endsAt,
+      ...questionPayload(state, question),
       serverNow: ctx.now,
-      eligiblePlayerIds: eligible.map((player) => player.id),
       stateVersion: nextVersion(state),
     }),
     {
@@ -223,6 +210,43 @@ function activateQuestion(state: RoomState, index: number, ctx: EngineContext): 
       timer: { slot: "progress", kind: "questionDeadline", questionId: question.id },
     },
   ];
+}
+
+// What everyone may see of a live question: question:new and room:state. Never the answer (G7).
+function questionPayload(
+  state: RoomState,
+  question: GameQuestionState,
+): Omit<RoomEvents["question:new"], "serverNow" | "stateVersion"> {
+  const phaseQuestions = state.questions.filter((q) => q.phase === question.phase);
+  return {
+    questionId: question.id,
+    phase: question.phase,
+    number: phaseQuestions.indexOf(question) + 1,
+    // In a shootout: the reserved questions actually available (2–5).
+    total: phaseQuestions.length,
+    shootoutQuestion: question.shootoutQuestion,
+    text: question.snapshot.text,
+    // Only id and text: never correctOptionId (G7).
+    options: question.snapshot.options.map(({ id, text }) => ({ id, text })),
+    startedAt: question.startedAt!,
+    endsAt: question.endsAt!,
+    eligiblePlayerIds: eligiblePlayers(state, question).map((player) => player.id),
+  };
+}
+
+// What everyone sees when a question closes: question:closed and room:state during the reveal.
+// Never the winner and never scores (§24.1).
+function closedPayload(
+  state: RoomState,
+  question: GameQuestionState,
+): Omit<RoomEvents["question:closed"], "stateVersion"> {
+  return {
+    questionId: question.id,
+    endReason: question.endReason!,
+    correctOptionId: question.snapshot.correctOptionId,
+    explanation: question.snapshot.explanation,
+    nextQuestionAt: state.nextQuestionAt!,
+  };
 }
 
 // Ends the live question and starts the reveal (§24.1): everyone sees the correct option until
@@ -244,13 +268,8 @@ function closeQuestion(
   state.lastActivityAt = ctx.now;
 
   return [
-    // Never the winner and never scores (§24.1).
     broadcast("question:closed", {
-      questionId: question.id,
-      endReason,
-      correctOptionId: question.snapshot.correctOptionId,
-      explanation: question.snapshot.explanation,
-      nextQuestionAt,
+      ...closedPayload(state, question),
       stateVersion: nextVersion(state),
     }),
     { type: "setTimer", at: nextQuestionAt, timer: { slot: "progress", kind: "revealOver" } },
@@ -603,13 +622,21 @@ function finishRoom(
   state.endedAt = ctx.now;
   state.lastActivityAt = ctx.now;
 
-  // Everyone who played, including leavers; never a spectating host. Highest score first, then join order.
-  const standings = state.players
+  return [
+    broadcast("game:finished", {
+      ...result,
+      standings: standingsOf(state),
+      stateVersion: nextVersion(state),
+    }),
+  ];
+}
+
+// Everyone who played, including leavers; never a spectating host. Highest score first, then join order.
+function standingsOf(state: RoomState): RoomEvents["game:finished"]["standings"] {
+  return state.players
     .filter((player) => player.role === "player")
     .sort((a, b) => b.score - a.score || a.joinOrder - b.joinOrder)
     .map(({ id, displayName, score, status }) => ({ playerId: id, displayName, score, status }));
-
-  return [broadcast("game:finished", { ...result, standings, stateVersion: nextVersion(state) })];
 }
 
 // ─── Ending early (§7 step 10, G9) ───────────────────────────────────
@@ -959,4 +986,93 @@ export function lobbyExpired(current: RoomState, ctx: EngineContext): EngineResu
   const state = structuredClone(current);
   closeLobby(state, ctx);
   return { ok: true, state, effects: [] };
+}
+
+// ─── The full room state (G19, §24.1) ────────────────────────────────
+
+// Everything one player may see of the room, for room:join and room:state, or null if they aren't in
+// it. The question, the reveal and the results are built by the same code as the live messages, so a
+// refresh shows exactly what everyone else saw. Only this player's own score, until the results.
+export function buildRoomView(
+  state: RoomState,
+  playerId: string,
+  now: number,
+): RoomStateData | null {
+  const me = state.players.find((p) => p.id === playerId);
+  if (!me) return null;
+
+  const current = state.questions[state.currentQuestionIndex];
+  const attempt = current?.attempts[playerId];
+  const shootoutQuestions = state.questions.filter((q) => q.phase === "shootout").length;
+
+  return {
+    roomCode: state.code,
+    status: state.status,
+    stage: state.stage,
+    phase: state.phase,
+    settings: state.settings,
+    hostPlayerId: state.hostPlayerId,
+    players: state.players.map(({ id, displayName, isHost, role, status, connection }) => ({
+      id,
+      displayName,
+      isHost,
+      role,
+      status,
+      connection,
+    })),
+    me: {
+      playerId: me.id,
+      role: me.role,
+      score: me.score,
+      shootoutStatus: me.shootoutStatus,
+      shootoutPoints: me.shootoutPoints,
+      attempt: !attempt ? "none" : attempt.correct ? "correct" : "wrong",
+    },
+    question:
+      state.stage === "question" && current?.status === "active"
+        ? questionPayload(state, current)
+        : null,
+    lastClosed: state.stage === "reveal" && current ? closedPayload(state, current) : null,
+    shootout:
+      state.phase === "shootout"
+        ? {
+            // Everyone who was in it, including anyone who has dropped out.
+            contenderIds: state.players.filter((p) => p.shootoutStatus !== "none").map((p) => p.id),
+            winsNeeded: SHOOTOUT_WINS_NEEDED,
+            maxQuestions: shootoutQuestions,
+          }
+        : null,
+    results: state.status === "finished" ? resultsOf(state) : null,
+    nextQuestionAt: state.nextQuestionAt,
+    serverNow: now,
+    stateVersion: state.stateVersion,
+  };
+}
+
+// The final results of a finished game, worked out again from its state: the same as game:finished.
+// A shootout's winners are marked on the players; otherwise the top scorers still in the game won.
+function resultsOf(state: RoomState): Omit<RoomEvents["game:finished"], "stateVersion"> {
+  const inShootout = state.players.filter((p) => p.shootoutStatus !== "none");
+  const shootoutWinners = inShootout.filter((p) => p.shootoutStatus === "winner");
+  const active = answeringPlayers(state);
+  const topScore = Math.max(...active.map((p) => p.score));
+  const winners =
+    shootoutWinners.length > 0 ? shootoutWinners : active.filter((p) => p.score === topScore);
+
+  return {
+    endReason: state.endReason!,
+    decidedBy: state.decidedBy!,
+    winnerIds: winners.map((p) => p.id),
+    standings: standingsOf(state),
+    shootout:
+      inShootout.length > 0
+        ? {
+            contenderIds: inShootout.map((p) => p.id),
+            points: Object.fromEntries(inShootout.map((p) => [p.id, p.shootoutPoints])),
+            questionsPlayed: state.questions.filter(
+              (q) => q.phase === "shootout" && q.status !== "pending",
+            ).length,
+          }
+        : null,
+  };
 }

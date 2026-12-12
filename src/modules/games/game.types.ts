@@ -6,40 +6,43 @@
 
 import type { ErrorCode } from "../../shared/errors.js";
 import type {
+  ConnectionStatus,
   DecidedBy,
   GamePhase,
   GameSettings,
   OptionId,
   PlayerEvents,
+  PlayerRole,
   PlayerStatus,
   QuestionEndReason,
   RoomEndReason,
   RoomEvents,
+  RoomStatus,
+  ShootoutStatus,
+  Stage,
 } from "../../shared/events.js";
 
 // The messages and the values in them are shared with the frontend (src/shared/events.ts).
 export type {
+  ConnectionStatus,
   DecidedBy,
   GamePhase,
   GameSettings,
   OptionId,
   PlayerEvents,
+  PlayerRole,
   PlayerStatus,
   QuestionEndReason,
   RoomEndReason,
   RoomEvents,
+  RoomStatus,
   SafeOption,
+  ShootoutStatus,
+  Stage,
 } from "../../shared/events.js";
 
 // ─── Values ──────────────────────────────────────────────────────────
 
-export type RoomStatus = "waiting" | "inProgress" | "finished" | "closed";
-// Where the room is right now, so a refresh shows the right screen (§24.1).
-export type Stage = "lobby" | "question" | "reveal" | "shootoutIntro" | "results";
-// "spectator": a host who runs and watches the game but never answers, scores or ranks.
-export type PlayerRole = "player" | "spectator";
-export type ConnectionStatus = "connected" | "disconnected";
-export type ShootoutStatus = "none" | "contender" | "out" | "winner";
 export type QuestionStatus = "pending" | "active" | "answered" | "unanswered";
 export type Difficulty = "easy" | "medium" | "hard";
 
