@@ -2,7 +2,7 @@ import type { z } from "zod";
 import { prisma } from "../../db/prisma.js";
 import type { AuthPlayer } from "../../middleware/require-player.js";
 import { PlayerRole, Prisma, RoomStatus } from "../../generated/prisma/client.js";
-import type { SocketTicketData } from "../../shared/api.js";
+import type { RoomResultsData, SocketTicketData } from "../../shared/api.js";
 import { allowedQuestionCounts } from "../../shared/game.js";
 import {
   normalizeName,
@@ -14,10 +14,14 @@ import {
 import { AppError } from "../../utils/app-error.js";
 import { createGuestToken } from "../players/player-token.js";
 import { liveGames } from "../game-store/live-games.js";
+import { PrismaGameStore } from "../game-store/prisma-game-store.js";
+import { gameResults } from "../games/game.engine.js";
 import { socketTickets } from "../players/socket-tickets.js";
 import { generateRoomCode } from "./room-code.js";
 
 const MAX_CODE_ATTEMPTS = 5;
+// Reads finished games for their results.
+const gameStore = new PrismaGameStore();
 
 // Postgres refused a row because a unique column already had that value.
 function isUniqueViolation(err: unknown): boolean {
@@ -166,6 +170,19 @@ export async function issueSocketTicket(
   if (!room || room.status === RoomStatus.closed) throw new AppError("roomNotFound");
   if (player.roomCode !== code || player.status === "left") throw new AppError("unauthorized");
   return socketTickets.issue({ playerId: player.id, roomCode: code });
+}
+
+// The final results for GET /api/rooms/:code/results (G17): only for a finished game, and only for a
+// player of that room. Every other case is roomNotFound, the same as an unknown code, so the
+// endpoint can't be used to find out which codes exist.
+export async function getRoomResults(
+  code: string,
+  player: AuthPlayer | null,
+): Promise<RoomResultsData> {
+  if (!player || player.roomCode !== code) throw new AppError("roomNotFound");
+  const state = await gameStore.load(player.roomId);
+  if (!state || state.status !== "finished") throw new AppError("roomNotFound");
+  return { roomCode: code, ...gameResults(state) };
 }
 
 // Safe lobby details for GET /api/rooms/:code. A closed room counts as not found.

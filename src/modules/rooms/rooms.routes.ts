@@ -7,16 +7,22 @@ import {
   type PlayerSessionData,
   type RoomLobbyData,
 } from "../../shared/rooms.js";
-import type { SocketTicketData } from "../../shared/api.js";
+import type { RoomResultsData, SocketTicketData } from "../../shared/api.js";
 import {
   createRoomLimiter,
   joinRoomLimiter,
   lobbyLimiter,
   socketTicketLimiter,
 } from "../../middleware/rate-limit.js";
-import { requirePlayer } from "../../middleware/require-player.js";
+import { playerFromAuthHeader, requirePlayer } from "../../middleware/require-player.js";
 import { AppError } from "../../utils/app-error.js";
-import { createRoom, getRoomLobby, issueSocketTicket, joinRoom } from "./rooms.service.js";
+import {
+  createRoom,
+  getRoomLobby,
+  getRoomResults,
+  issueSocketTicket,
+  joinRoom,
+} from "./rooms.service.js";
 
 export const roomsRouter = Router();
 
@@ -64,3 +70,15 @@ roomsRouter.post(
     res.json(reply);
   },
 );
+
+// The final results of a finished game, for its own players only (G17). Without a valid token for
+// this room the answer is 404, the same as an unknown room. Same limit as the lobby details.
+roomsRouter.get("/rooms/:code/results", lobbyLimiter, async (req, res) => {
+  const code = parseRoomCode(req.params.code);
+  const player = await playerFromAuthHeader(req.headers.authorization);
+  const reply: SuccessResponse<RoomResultsData> = {
+    ok: true,
+    data: await getRoomResults(code, player),
+  };
+  res.json(reply);
+});

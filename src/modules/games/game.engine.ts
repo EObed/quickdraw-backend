@@ -1060,16 +1060,17 @@ export function buildRoomView(
             maxQuestions: shootoutQuestions,
           }
         : null,
-    results: state.status === "finished" ? resultsOf(state) : null,
+    results: state.status === "finished" ? gameResults(state) : null,
     nextQuestionAt: state.nextQuestionAt,
     serverNow: now,
     stateVersion: state.stateVersion,
   };
 }
 
-// The final results of a finished game, worked out again from its state: the same as game:finished.
-// A shootout's winners are marked on the players; otherwise the top scorers still in the game won.
-function resultsOf(state: RoomState): Omit<RoomEvents["game:finished"], "stateVersion"> {
+// The final results of a finished game, worked out again from its state: the same as game:finished,
+// for room:state and GET /api/rooms/:code/results. A shootout's winners are marked on the players;
+// otherwise the top scorers still in the game won.
+export function gameResults(state: RoomState): Omit<RoomEvents["game:finished"], "stateVersion"> {
   const inShootout = state.players.filter((p) => p.shootoutStatus !== "none");
   const shootoutWinners = inShootout.filter((p) => p.shootoutStatus === "winner");
   const active = answeringPlayers(state);

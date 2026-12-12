@@ -78,6 +78,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 - Scores stay hidden during play. Each player sees only their own score.
 - All scores are revealed in the final results: highest score first, level players in the order they joined.
+- `GET /api/rooms/:code/results` returns them again, but only for a finished game and only with a token for that room (a player who left mid-game included). Every other request gets the same 404 as an unknown room, so it can't be used to find out which codes exist (G17).
 - A player who left during the game keeps their points in the final results (marked `left`) but **can't win**, the same rule as a contender leaving a shootout.
 
 ### Game settings (G5)

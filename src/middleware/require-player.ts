@@ -26,10 +26,11 @@ declare global {
 // A token from createGuestToken: 32 random bytes in base64url are always 43 characters.
 const BEARER_TOKEN = /^Bearer ([A-Za-z0-9_-]{43})$/;
 
-// Put this on a route to require `Authorization: Bearer <token>` (G13). Sets req.player, or replies 401 unauthorized.
-export const requirePlayer: RequestHandler = async (req, _res, next) => {
-  const token = BEARER_TOKEN.exec(req.headers.authorization ?? "")?.[1];
-  if (!token) throw new AppError("unauthorized");
+// The player whose token is in an `Authorization: Bearer <token>` header, or null if there is no
+// valid one.
+export async function playerFromAuthHeader(header: string | undefined): Promise<AuthPlayer | null> {
+  const token = BEARER_TOKEN.exec(header ?? "")?.[1];
+  if (!token) return null;
 
   const player = await prisma.gamePlayer.findUnique({
     where: { tokenHash: hashGuestToken(token) },
@@ -41,14 +42,21 @@ export const requirePlayer: RequestHandler = async (req, _res, next) => {
       room: { select: { code: true } },
     },
   });
-  if (!player) throw new AppError("unauthorized");
+  if (!player) return null;
 
-  req.player = {
+  return {
     id: player.id,
     roomId: player.roomId,
     roomCode: player.room.code,
     isHost: player.isHost,
     status: player.status,
   };
+}
+
+// Put this on a route to require `Authorization: Bearer <token>` (G13). Sets req.player, or replies 401 unauthorized.
+export const requirePlayer: RequestHandler = async (req, _res, next) => {
+  const player = await playerFromAuthHeader(req.headers.authorization);
+  if (!player) throw new AppError("unauthorized");
+  req.player = player;
   next();
 };

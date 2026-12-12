@@ -10,7 +10,9 @@ import { nextIp, resetGameData } from "../../test/helpers.js";
 import { TEST_ENV } from "../../test/test-env.js";
 import { errorHandler } from "../../middleware/error-handler.js";
 import { LOG_REDACT, logger } from "../../utils/logger.js";
+import { liveGames } from "../game-store/live-games.js";
 import { hashGuestToken } from "../players/player-token.js";
+import { pickRandomQuestions } from "../questions/questions.service.js";
 import { socketTickets, TICKET_LIFETIME_MS } from "../players/socket-tickets.js";
 import { generateRoomCode } from "./room-code.js";
 import { roomsRouter } from "./rooms.routes.js";
@@ -467,5 +469,93 @@ describe("POST /api/rooms/:code/socket-ticket", () => {
     expect(lines.length).toBeGreaterThan(1);
     expect(logs).not.toContain(res.body.data.ticket);
     expect(logs).not.toContain(ama.token);
+  });
+});
+
+describe("GET /api/rooms/:code/results (G17)", () => {
+  const resultsFor = (code: string, token?: string) => {
+    const req = get(`/api/rooms/${code}/results`);
+    return token === undefined ? req : req.set("Authorization", `Bearer ${token}`);
+  };
+
+  // Ama (host) and Kofi play: Kofi answers the first question, then Ama ends the game.
+  async function finishedGame() {
+    const ama = await createRoom();
+    const kofi = (await post(`/api/rooms/${ama.roomCode}/join`, { displayName: "Kofi" })).body.data;
+    const { id: roomId } = await prisma.gameRoom.findUniqueOrThrow({
+      where: { code: ama.roomCode },
+    });
+    await liveGames.start(roomId, ama.playerId, (settings, limit) =>
+      pickRandomQuestions({ categoryId: settings.categoryId, limit }),
+    );
+    const room = liveGames.getRoom(roomId)!;
+    const live = room.questions[0]!;
+    await liveGames.dispatch(roomId, {
+      type: "submitAnswer",
+      playerId: kofi.playerId,
+      questionId: live.id,
+      optionId: live.snapshot.correctOptionId,
+    });
+    return { ama, kofi, roomId };
+  }
+  const endGame = (roomId: string, hostId: string) =>
+    liveGames.dispatch(roomId, { type: "endGame", playerId: hostId });
+
+  it("gives a player of a finished game the final results", async () => {
+    const { ama, kofi, roomId } = await finishedGame();
+    await endGame(roomId, ama.playerId);
+
+    const res = await resultsFor(ama.roomCode, kofi.token);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      roomCode: ama.roomCode,
+      endReason: "hostEnded",
+      decidedBy: "score",
+      winnerIds: [kofi.playerId],
+      standings: [
+        { playerId: kofi.playerId, displayName: "Kofi", score: 1, status: "active" },
+        { playerId: ama.playerId, displayName: "Ama", score: 0, status: "active" },
+      ],
+      shootout: null,
+    });
+  });
+
+  it("still gives the results to a player who left during the game", async () => {
+    const { ama, kofi, roomId } = await finishedGame();
+    await liveGames.dispatch(roomId, { type: "leave", playerId: kofi.playerId });
+    await endGame(roomId, ama.playerId);
+
+    const res = await resultsFor(ama.roomCode, kofi.token);
+
+    // He is in the results with his point, marked left (and can't win).
+    expect(res.status).toBe(200);
+    expect(res.body.data.standings).toContainEqual(
+      expect.objectContaining({ playerId: kofi.playerId, status: "left" }),
+    );
+  });
+
+  it("answers exactly like an unknown room for anyone else, and before the game has finished", async () => {
+    const { ama, roomId } = await finishedGame();
+    // Another finished game: its players may see their own results, but not these.
+    const other = await finishedGame();
+    await endGame(other.roomId, other.ama.playerId);
+    const unknown = await resultsFor("ZZZZZZ", ama.token);
+
+    // Still in progress.
+    const replies = [await resultsFor(ama.roomCode, ama.token)];
+    await endGame(roomId, ama.playerId);
+    replies.push(
+      await resultsFor(ama.roomCode),
+      await resultsFor(ama.roomCode, "x".repeat(43)),
+      await resultsFor(ama.roomCode, other.kofi.token),
+      await resultsFor("not-a-code", ama.token),
+    );
+
+    expect(unknown.status).toBe(404);
+    for (const res of replies) {
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(unknown.body);
+    }
   });
 });
