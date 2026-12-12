@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../db/prisma.js";
 import { liveGames, setDelivery } from "../modules/game-store/live-games.js";
 import { SocketTicketStore, TICKET_LIFETIME_MS } from "../modules/players/socket-tickets.js";
+import { pickRandomQuestions } from "../modules/questions/questions.service.js";
 import { createRoom, joinRoom } from "../modules/rooms/rooms.service.js";
 import { createRoomBodySchema, joinRoomBodySchema } from "../shared/rooms.js";
 import { resetGameData } from "../test/helpers.js";
@@ -249,5 +250,69 @@ describe("lobby presence (5.2)", () => {
     expect(amaReceived.map((m) => m.event)).not.toContain("room:playerDisconnected");
     const kofiNow = liveGames.getRoom(roomId)!.players.find((p) => p.id === kofi.playerId);
     expect(kofiNow?.connection).toBe("connected");
+  });
+});
+
+describe("room:leave (G2, G3)", () => {
+  const next = (client: ClientSocket, event: string) =>
+    new Promise<Record<string, unknown>>((resolve) => client.once(event, resolve));
+  const join = (client: ClientSocket) => client.emitWithAck("room:join");
+  const leave = (client: ClientSocket) => client.emitWithAck("room:leave");
+
+  // Ama and Kofi both connected and in the room's channel.
+  async function bothHere() {
+    const players = await lobby();
+    const amaClient = await connect({ ticket: ticketFor(players.ama) });
+    const kofiClient = await connect({ ticket: ticketFor(players.kofi) });
+    await join(amaClient);
+    await join(kofiClient);
+    return { ...players, amaClient, kofiClient };
+  }
+
+  it("removes a lobby leaver, tells everyone and drops their socket", async () => {
+    const { kofi, roomId, amaClient, kofiClient } = await bothHere();
+    const amaEvents: string[] = [];
+    amaClient.onAny((event: string) => amaEvents.push(event));
+    const left = next(amaClient, "room:playerLeft");
+    const dropped = new Promise((resolve) => kofiClient.on("disconnect", resolve));
+
+    await expect(leave(kofiClient)).resolves.toEqual({ ok: true, data: null });
+
+    expect(await left).toMatchObject({ playerId: kofi.playerId });
+    expect(await dropped).toBe("io server disconnect");
+    await liveGames.idle();
+    expect(liveGames.getRoom(roomId)?.players.map((p) => p.id)).not.toContain(kofi.playerId);
+    expect(await prisma.gamePlayer.count({ where: { id: kofi.playerId } })).toBe(0);
+    // Dropping the socket afterwards isn't also reported as a disconnect.
+    expect(amaEvents).toEqual(["room:playerLeft"]);
+  });
+
+  it("hands the host role on at once when the host leaves", async () => {
+    const { ama, kofi, amaClient, kofiClient } = await bothHere();
+    const left = next(kofiClient, "room:playerLeft");
+    const hostChanged = next(kofiClient, "room:hostChanged");
+
+    await leave(amaClient);
+
+    expect(await left).toMatchObject({ playerId: ama.playerId });
+    expect(await hostChanged).toMatchObject({ hostPlayerId: kofi.playerId });
+  });
+
+  it("marks a player who leaves a game as left, keeping them in the results", async () => {
+    const { ama, kofi, roomId, amaClient, kofiClient } = await bothHere();
+    const started = await liveGames.dispatch(roomId, {
+      type: "startGame",
+      playerId: ama.playerId,
+      questions: await pickRandomQuestions({ categoryId: null, limit: 15 }),
+    });
+    expect(started.ok).toBe(true);
+    const left = next(amaClient, "room:playerLeft");
+
+    await leave(kofiClient);
+
+    expect(await left).toMatchObject({ playerId: kofi.playerId });
+    await liveGames.idle();
+    const row = await prisma.gamePlayer.findUniqueOrThrow({ where: { id: kofi.playerId } });
+    expect(row.status).toBe("left");
   });
 });

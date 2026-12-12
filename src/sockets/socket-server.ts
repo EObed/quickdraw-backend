@@ -80,6 +80,17 @@ export function createSocketServer(
       ack({ ok: true, data: view });
     });
 
+    // Leaving on purpose (G2): the engine removes them from a lobby or marks them left in a game.
+    // After the reply the socket is dropped (decided 2026-12-12): a player who left can't come back.
+    socket.on("room:leave", async (ack) => {
+      if (typeof ack !== "function") return;
+      const result = await games.dispatch(roomId, { type: "leave", playerId });
+      if (!result.ok) return ack(failure(result.code));
+      ack({ ok: true, data: null });
+      // The disconnect that follows changes nothing: the engine ignores it for a player who left.
+      socket.disconnect(true);
+    });
+
     socket.on("disconnect", () => {
       // A replaced socket must not remove the one that replaced it (its disconnect fires after the
       // new one is recorded), and the player hasn't gone: their new tab is still here.

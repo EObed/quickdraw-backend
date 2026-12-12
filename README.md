@@ -50,7 +50,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - 2–12 answering players, including the host if they play (`maxPlayers`, default 12; a spectating host takes no seat). Starting with 1 player is allowed only when `NODE_ENV=development`.
 - Display names: trimmed, repeated spaces squashed to one, 1–20 characters. Letters (any language), digits, spaces, emoji and `. , ' - _`. Unique in a room, ignoring case. A clash returns `nameTaken`.
 - No late joining: joining a room that is not `waiting` returns `gameAlreadyStarted`. Reconnecting with an existing token is always allowed.
-- Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `left`, keep their score for the results and stop counting as an active player. A player who left can't come back.
+- Leaving (`room:leave`): in the lobby the player is removed. During a game they are marked `left`, keep their score for the results and stop counting as an active player. A player who left can't come back: after the `{ ok: true }` reply the server drops their socket.
 - When the last person leaves a lobby, the room closes at once (`closed`) and its code stops working.
 - When every answering player has left a game (a spectating host may still be there), it finishes at once as `abandoned`. Nobody wins, since leavers can't.
 
