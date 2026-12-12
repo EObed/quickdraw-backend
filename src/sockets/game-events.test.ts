@@ -2,10 +2,11 @@
 // acknowledgement, and the messages that follow. Handlers only validate and call the engine.
 
 import type { Socket as ClientSocket } from "socket.io-client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { liveGames } from "../modules/game-store/live-games.js";
 import { useSocketServer } from "../test/socket-helpers.js";
+import { logger } from "../utils/logger.js";
 
 const server = useSocketServer();
 
@@ -146,6 +147,8 @@ describe("answer:submit", () => {
       "a",
       null,
     ]) {
+      // One answer token refills every 500 ms (2 a second): stay under the rate limit.
+      await new Promise((resolve) => setTimeout(resolve, 500));
       await expect(amaClient.emitWithAck("answer:submit", payload)).resolves.toMatchObject({
         ok: false,
         code: "validationError",
@@ -207,5 +210,66 @@ describe("stateVersion (G19)", () => {
     for (let i = 1; i < versions.length; i++) {
       expect(versions[i]).toBeGreaterThan(versions[i - 1]!);
     }
+  });
+});
+
+describe("abuse protection (G16, G28)", () => {
+  it("throttles a flood of answers: 2 go through, the rest get rateLimited", async () => {
+    const { roomId, amaClient, kofiClient } = await bothHere();
+    await amaClient.emitWithAck("game:start");
+    const { questionId, wrong } = optionsNow(roomId);
+
+    const replies = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        kofiClient.emitWithAck("answer:submit", { questionId, optionId: wrong }),
+      ),
+    );
+
+    // The first is a real (wrong) answer, the second is refused by the game, the rest by the limit.
+    expect(replies.map((r) => (r.ok ? "ok" : r.code))).toEqual([
+      "ok",
+      "alreadyAnswered",
+      ...Array(8).fill("rateLimited"),
+    ]);
+    // 8 refusals is not yet a repeat offender.
+    expect(kofiClient.connected).toBe(true);
+  });
+
+  it("disconnects a socket that keeps flooding", async () => {
+    const warned = vi.spyOn(logger, "warn");
+    const { roomId, amaClient, kofiClient } = await bothHere();
+    await amaClient.emitWithAck("game:start");
+    const { questionId, wrong } = optionsNow(roomId);
+    const dropped = new Promise((resolve) => kofiClient.on("disconnect", resolve));
+
+    for (let i = 0; i < 20; i++) {
+      kofiClient.emit("answer:submit", { questionId, optionId: wrong }, () => {});
+    }
+
+    expect(await dropped).toBe("io server disconnect");
+    expect(warned).toHaveBeenCalledWith(
+      expect.objectContaining({ roomId }),
+      "socket disconnected for flooding",
+    );
+    warned.mockRestore();
+  });
+
+  it("logs every refused action with its reason, never the payload", async () => {
+    const logged = vi.spyOn(logger, "info");
+    const { kofi, roomId, amaClient, kofiClient } = await bothHere();
+
+    await kofiClient.emitWithAck("game:start");
+    await amaClient.emitWithAck("answer:submit", { questionId: "nope", optionId: "a" });
+
+    expect(logged).toHaveBeenCalledWith(
+      { roomId, playerId: kofi.playerId, event: "game:start", code: "notHost" },
+      "action refused",
+    );
+    expect(logged).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "answer:submit", code: "validationError" }),
+      "action refused",
+    );
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('"nope"');
+    logged.mockRestore();
   });
 });

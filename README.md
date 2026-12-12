@@ -147,6 +147,12 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - The database stores only `HMAC-SHA256(GUEST_TOKEN_SECRET, token)`, never the raw token. Tokens are never logged.
 - One live socket per player (G15): when a player connects again (another tab or device), the old socket gets `session:replaced` and is dropped. The newest connection wins.
 
+### Socket rate limits (G16, G28)
+
+- Each socket may send 10 events a second, and at most 2 `answer:submit` a second (token buckets, so a short burst is fine). Extra events get `rateLimited`.
+- The 10th refused event within 10 seconds disconnects the socket.
+- Every refused action is logged as `action refused` with the room, player, event and reason code, never the payload.
+
 ### Changes from the guide
 
 | Topic                       | Guide says                                                               | QuickDraw decision                                                                                                                                                                                                                                                                               |

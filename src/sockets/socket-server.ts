@@ -18,6 +18,7 @@ import {
   type ServerToClientEvents,
 } from "../shared/events.js";
 import { logger } from "../utils/logger.js";
+import { SocketLimiter } from "./socket-limits.js";
 import { ticketAuth } from "./ticket-auth.js";
 
 // Who a socket belongs to, set by the ticket check. Trust this, never ids sent in a payload.
@@ -44,10 +45,6 @@ const failure = (code: ErrorCode, message?: string): ErrorResponse => ({
   code,
   message: message ?? DEFAULT_ERROR_MESSAGES[code],
 });
-
-// The acknowledgement for an action whose results arrive as broadcasts: just ok, or the engine's refusal.
-const ackFor = (result: EngineResult) =>
-  result.ok ? ({ ok: true, data: null } as const) : failure(result.code, result.message);
 
 export function createSocketServer(
   httpServer: HttpServer,
@@ -77,16 +74,41 @@ export function createSocketServer(
     }
     logger.debug({ socketId: socket.id, playerId }, "socket connected");
 
+    // Every refused action is logged with its reason, for "my answer didn't count" (G28). Never the
+    // payload.
+    const refuse = (event: string, code: ErrorCode, message?: string): ErrorResponse => {
+      logger.info({ roomId, playerId, event, code }, "action refused");
+      return failure(code, message);
+    };
+    // The reply for an action whose results arrive as broadcasts: just ok, or the refusal.
+    const reply = (event: string, result: EngineResult) =>
+      result.ok ? ({ ok: true, data: null } as const) : refuse(event, result.code, result.message);
+
+    // Rate limits (G16), before any handler runs. A refused event gets rateLimited; a repeat
+    // offender is disconnected.
+    const limiter = new SocketLimiter();
+    socket.use(([event, ...args], next) => {
+      const verdict = limiter.check(event);
+      if (verdict === "ok") return next();
+      const ack = args.at(-1);
+      const refusal = refuse(event, "rateLimited");
+      if (typeof ack === "function") ack(refusal);
+      if (verdict === "offender") {
+        logger.warn({ roomId, playerId }, "socket disconnected for flooding");
+        socket.disconnect(true);
+      }
+    });
+
     // The player is here: join the room's channel, mark them connected (decided 2026-12-12: on
     // room:join, not on connect) and reply with the full room state. Sent again after every reconnect.
     socket.on("room:join", async (ack) => {
       if (typeof ack !== "function") return;
       await socket.join(channelOf(roomCode));
       const result = await games.dispatch(roomId, { type: "playerReconnected", playerId });
-      if (!result.ok) return ack(failure(result.code));
+      if (!result.ok) return ack(refuse("room:join", result.code, result.message));
       const view = buildRoomView(result.state, playerId, Date.now());
       // Not in the live game. Can't happen after the ticket check, but never send an empty state.
-      if (!view) return ack(failure("unauthorized"));
+      if (!view) return ack(refuse("room:join", "unauthorized"));
       ack({ ok: true, data: view });
     });
 
@@ -95,10 +117,9 @@ export function createSocketServer(
     socket.on("room:leave", async (ack) => {
       if (typeof ack !== "function") return;
       const result = await games.dispatch(roomId, { type: "leave", playerId });
-      if (!result.ok) return ack(ackFor(result));
-      ack({ ok: true, data: null });
+      ack(reply("room:leave", result));
       // The disconnect that follows changes nothing: the engine ignores it for a player who left.
-      socket.disconnect(true);
+      if (result.ok) socket.disconnect(true);
     });
 
     // ─── Game events (5.3): authenticate (the ticket did) → validate → engine → reply ───
@@ -109,26 +130,26 @@ export function createSocketServer(
       const result = await games.start(roomId, playerId, (settings, limit) =>
         pickRandomQuestions({ categoryId: settings.categoryId, limit }),
       );
-      ack(ackFor(result));
+      ack(reply("game:start", result));
     });
 
     // Host only. Players go straight to the results.
     socket.on("game:end", async (ack) => {
       if (typeof ack !== "function") return;
-      ack(ackFor(await games.dispatch(roomId, { type: "endGame", playerId })));
+      ack(reply("game:end", await games.dispatch(roomId, { type: "endGame", playerId })));
     });
 
     // The result arrives as answer:feedback (to this player) and question:closed (to everyone).
     socket.on("answer:submit", async (payload, ack) => {
       if (typeof ack !== "function") return;
       const parsed = answerSubmitSchema.safeParse(payload);
-      if (!parsed.success) return ack(failure("validationError"));
+      if (!parsed.success) return ack(refuse("answer:submit", "validationError"));
       const result = await games.dispatch(roomId, {
         type: "submitAnswer",
         playerId,
         ...parsed.data,
       });
-      ack(ackFor(result));
+      ack(reply("answer:submit", result));
     });
 
     socket.on("disconnect", () => {
