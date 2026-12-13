@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { checkDifficultyMix, checkQuestion, findNearDuplicates } from "./question-checks.js";
 import { questionFileSchema, type QuestionFile } from "./question-file.schema.js";
 
 export const QUESTIONS_DIR = path.resolve(import.meta.dirname, "../../../prisma/seed/questions");
@@ -15,10 +16,12 @@ const formatPath = (parts: PropertyKey[]) =>
     .map((part, i) => (typeof part === "number" ? `[${part}]` : `${i ? "." : ""}${String(part)}`))
     .join("") || "file";
 
-// Reads and checks every question file (guide G6). Returns the valid files and every problem found.
+// Reads and checks every question file (guide G6). Returns the valid files, every problem found
+// (which must be fixed) and warnings (rules of thumb a person should look at, see question-checks.ts).
 export function loadQuestionFiles(dir = QUESTIONS_DIR) {
   const files: LoadedQuestionFile[] = [];
   const problems: string[] = [];
+  const warnings: string[] = [];
 
   const fileNames = readdirSync(dir)
     .filter((name) => name.endsWith(".json"))
@@ -57,8 +60,18 @@ export function loadQuestionFiles(dir = QUESTIONS_DIR) {
       problems.push(`${fileName}: category "${data.category}" is also in ${otherFile}`);
     else categories.set(category, fileName);
 
+    const fileSlug = fileName.replace(/\.json$/, "");
+    const mix = checkDifficultyMix(data.questions);
+    if (mix) problems.push(`${fileName}: ${mix}`);
+    for (const [a, b] of findNearDuplicates(data.questions)) {
+      warnings.push(`${fileName}: ${a} and ${b} look like the same question`);
+    }
+
     data.questions.forEach((question, i) => {
       const where = `${fileName} › questions[${i}] (${question.key})`;
+      const checked = checkQuestion(question, fileSlug);
+      for (const error of checked.errors) problems.push(`${where}: ${error}`);
+      for (const warning of checked.warnings) warnings.push(`${where}: ${warning}`);
 
       const options = new Set<string>();
       for (const option of question.options) {
@@ -76,5 +89,5 @@ export function loadQuestionFiles(dir = QUESTIONS_DIR) {
     });
   }
 
-  return { files, problems };
+  return { files, problems, warnings };
 }

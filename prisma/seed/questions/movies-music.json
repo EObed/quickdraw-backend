@@ -91,7 +91,12 @@
       "key": "movies-music-011",
       "difficulty": "hard",
       "text": "What was Walt Disney's first full-length animated feature film, released in 1937?",
-      "options": ["Snow White and the Seven Dwarfs", "Pinocchio", "Fantasia", "Bambi"],
+      "options": [
+        "Snow White and the Seven Dwarfs",
+        "One Hundred and One Dalmatians",
+        "The Adventures of Ichabod and Mr. Toad",
+        "Alice in Wonderland"
+      ],
       "correctIndex": 0,
       "explanation": "Snow White was Disney's first feature-length animated film."
     },

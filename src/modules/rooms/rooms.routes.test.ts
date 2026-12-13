@@ -36,10 +36,7 @@ async function createRoom(body: object = {}) {
 
 async function scienceCategory() {
   const category = await prisma.category.findUniqueOrThrow({ where: { name: "Science" } });
-  const available = await prisma.question.count({
-    where: { categoryId: category.id, isActive: true },
-  });
-  return { id: category.id, available };
+  return { id: category.id };
 }
 
 beforeEach(async () => {
@@ -126,18 +123,44 @@ describe("POST /api/rooms", () => {
   });
 
   it("rejects a game the category is too small for with 409 notEnoughQuestions", async () => {
-    const science = await scienceCategory();
-    // Science is far smaller than 30 + the 2-question shootout reserve.
-    expect(science.available).toBeLessThan(32);
-
-    const res = await post("/api/rooms", {
-      displayName: "Ama",
-      categoryId: science.id,
-      questionCount: 30,
+    // A made-up category with 3 questions, far fewer than 30 + the 2-question shootout reserve.
+    // The real categories all hold hundreds, so the test brings its own small one.
+    const tiny = await prisma.category.create({
+      data: {
+        name: "Rooms Test Tiny",
+        description: "Too small for a game.",
+        questions: {
+          create: [1, 2, 3].map((n) => ({
+            seedKey: `roomstest-tiny-${n}`,
+            text: `Tiny question ${n}?`,
+            difficulty: "easy",
+            explanation: "For the rooms tests.",
+            options: {
+              create: [
+                { text: "Right", isCorrect: true },
+                { text: "Wrong A", isCorrect: false },
+                { text: "Wrong B", isCorrect: false },
+                { text: "Wrong C", isCorrect: false },
+              ],
+            },
+          })),
+        },
+      },
     });
-    expect(res.status).toBe(409);
-    expect(res.body.code).toBe("notEnoughQuestions");
-    expect(res.body.message).toContain(`${science.available} available`);
+    try {
+      const res = await post("/api/rooms", {
+        displayName: "Ama",
+        categoryId: tiny.id,
+        questionCount: 30,
+      });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("notEnoughQuestions");
+      expect(res.body.message).toContain("3 available");
+    } finally {
+      // Options go with their questions (onDelete: Cascade).
+      await prisma.question.deleteMany({ where: { categoryId: tiny.id } });
+      await prisma.category.delete({ where: { id: tiny.id } });
+    }
   });
 
   it("tries a new code when the first one is already taken", async () => {

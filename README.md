@@ -57,6 +57,13 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - Multiple-choice only: exactly 4 options and exactly 1 correct option.
 - Each live room uses the Socket.IO room `room:<CODE>`, e.g. `room:K7QX2M`.
 
+### Question files (G6)
+
+- One file per category in `prisma/seed/questions/`, and every key starts with the file's name (`science-001` in `science.json`). The seed matches questions by key, so never change a key: edit the question instead.
+- Target: 1,000 questions per category, with 30% easy, 50% medium and 20% hard (±5 points; checked from 100 questions per category).
+- Question text up to 200 characters, options up to 60; no "All/None of the above" (options are shuffled). Facts must not change over time, or the question names the year.
+- `pnpm questions:check` (also run in CI and before seeding) stops on errors and lists warnings: near-duplicate questions, the answer in the question, time-sensitive words, and an answer much longer than the other options. Warnings are rules of thumb for a person to review; they never block.
+
 ### Lobby (G2)
 
 - 2–12 answering players, including the host if they play (`maxPlayers`, default 12; a spectating host takes no seat). Starting with 1 player is allowed only when `NODE_ENV=development`.
