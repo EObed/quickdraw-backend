@@ -1178,16 +1178,45 @@ describe("leave", () => {
     });
   });
 
-  it("changes nothing when leaving twice, or after the game has finished", () => {
+  it("changes nothing when leaving twice", () => {
     const left = leaveRoom(startedGame(), "p2").state;
     expect(leaveRoom(left, "p2")).toEqual({ ok: true, state: left, effects: [] });
+  });
 
+  describe("after the game has finished", () => {
     // p2 has a point so there is a single winner and the game really finishes.
-    const scored = startedGame();
-    scored.players[1]!.score = 1;
-    const over = expectOk(endGame(scored, { playerId: "p1" }, makeContext())).state;
-    expect(over.status).toBe("finished");
-    expect(leaveRoom(over, "p3")).toEqual({ ok: true, state: over, effects: [] });
+    function finished() {
+      const scored = startedGame();
+      scored.players[1]!.score = 1;
+      const over = expectOk(endGame(scored, { playerId: "p1" }, makeContext())).state;
+      expect(over.status).toBe("finished");
+      return over;
+    }
+
+    it("marks the player as left and tells everyone, but keeps the results", () => {
+      const over = finished();
+      const result = leaveRoom(over, "p3");
+
+      expect(result.state.status).toBe("finished");
+      expect(result.state.players.find((p) => p.id === "p3")?.status).toBe("left");
+      expect(result.state.players.map((p) => p.wins)).toEqual([0, 1, 0]);
+      expect(result.effects).toEqual([
+        {
+          type: "broadcast",
+          event: "room:playerLeft",
+          payload: { playerId: "p3", stateVersion: over.stateVersion + 1 },
+        },
+      ]);
+    });
+
+    it("hands the host role on, so someone else can start a rematch", () => {
+      const result = leaveRoom(finished(), "p1");
+      expect(result.state.hostPlayerId).toBe("p2");
+      expect(result.effects.map((e) => e.type === "broadcast" && e.event)).toEqual([
+        "room:playerLeft",
+        "room:hostChanged",
+      ]);
+    });
   });
 
   it("never changes the state it was given", () => {

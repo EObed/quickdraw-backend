@@ -793,21 +793,31 @@ function transferHost(state: RoomState): Effect[] {
 // A player leaves on purpose (room:leave). In the lobby they are removed; during a game they are
 // marked left, keep their score for the results and stop counting as a player. A leaving host hands
 // the role on at once. An empty lobby closes; a game with no players left finishes as abandoned
-// (all decided 2026-12-11). Leaving twice, or after the game, changes nothing.
+// (all decided 2026-12-11). After the game, on the results, they are marked left too, so a rematch
+// doesn't take them back to the lobby, and a leaving host hands the role on so someone can start one.
+// Leaving twice, or a closed room, changes nothing.
 export function leave(
   current: RoomState,
   action: { playerId: string },
   ctx: EngineContext,
 ): EngineResult {
   const leaver = current.players.find((p) => p.id === action.playerId);
-  const open = current.status === "waiting" || current.status === "inProgress";
-  if (!leaver || leaver.status === "left" || !open) {
+  if (!leaver || leaver.status === "left" || current.status === "closed") {
     return { ok: true, state: current, effects: [] };
   }
 
   const state = structuredClone(current);
   const wasHost = leaver.id === state.hostPlayerId;
   state.lastActivityAt = ctx.now;
+
+  if (state.status === "finished") {
+    state.players.find((p) => p.id === leaver.id)!.status = "left";
+    const effects: Effect[] = [
+      broadcast("room:playerLeft", { playerId: leaver.id, stateVersion: nextVersion(state) }),
+    ];
+    if (wasHost) effects.push(...transferHost(state));
+    return { ok: true, state, effects };
+  }
 
   if (state.status === "waiting") {
     state.players = state.players.filter((p) => p.id !== leaver.id);
