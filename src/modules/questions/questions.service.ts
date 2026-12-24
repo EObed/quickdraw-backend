@@ -1,6 +1,7 @@
 import { prisma } from "../../db/prisma.js";
 import type { CategoriesData } from "../../shared/api.js";
 import { allowedQuestionCounts } from "../../shared/game.js";
+import { AppError } from "../../utils/app-error.js";
 
 // Categories a host can pick, each with the question counts it can support.
 // Categories too small for even the shortest game are left out.
@@ -33,6 +34,32 @@ export async function listCategories(): Promise<CategoriesData> {
       allowedQuestionCounts: allowedQuestionCounts(totalActive),
     },
   };
+}
+
+// Throws unless the chosen category (or Mixed Bag) has enough active questions for questionCount + the
+// shootout reserve. Used when a room is created and at a rematch. When creating a room this is also
+// the first query of the request, so it wakes up a sleeping database early (G25).
+export async function checkEnoughQuestions(
+  categoryId: string | null,
+  questionCount: number,
+): Promise<void> {
+  if (categoryId !== null) {
+    const category = await prisma.category.findUnique({
+      where: { id: categoryId },
+      select: { id: true },
+    });
+    if (!category) throw new AppError("validationError", "categoryId: Unknown category");
+  }
+
+  const available = await prisma.question.count({
+    where: { isActive: true, ...(categoryId !== null && { categoryId }) },
+  });
+  if (!allowedQuestionCounts(available).some((count) => count === questionCount)) {
+    throw new AppError(
+      "notEnoughQuestions",
+      `Not enough questions for a ${questionCount}-question game (${available} available)`,
+    );
+  }
 }
 
 export type PickQuestionsOptions = {

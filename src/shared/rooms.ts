@@ -56,28 +56,35 @@ export function normalizeName(displayName: string): string {
   return displayName.toLowerCase();
 }
 
-// The settings a host picks when creating a room (README Decisions, G5).
-// Missing fields get their default. Unknown fields are rejected.
+// Each room setting's rules (README Decisions, G5), without defaults.
 // The server also checks questionCount against the category's allowedQuestionCounts, which needs the database.
-export const roomSettingsSchema = z.strictObject({
+const settingFields = {
   // null = Mixed Bag.
-  categoryId: z.uuid().nullable().default(null),
-  questionCount: z.literal(QUESTION_COUNTS).default(10),
-  questionDurationSec: z
-    .int()
-    .min(QUESTION_DURATION_SEC.min)
-    .max(QUESTION_DURATION_SEC.max)
-    .default(QUESTION_DURATION_SEC.default),
-  revealDurationSec: z
-    .int()
-    .min(REVEAL_DURATION_SEC.min)
-    .max(REVEAL_DURATION_SEC.max)
-    .default(REVEAL_DURATION_SEC.default),
+  categoryId: z.uuid().nullable(),
+  questionCount: z.literal(QUESTION_COUNTS),
+  questionDurationSec: z.int().min(QUESTION_DURATION_SEC.min).max(QUESTION_DURATION_SEC.max),
+  revealDurationSec: z.int().min(REVEAL_DURATION_SEC.min).max(REVEAL_DURATION_SEC.max),
   // Answering players only: a spectating host doesn't take a seat.
-  maxPlayers: z.int().min(MAX_PLAYERS.min).max(MAX_PLAYERS.max).default(MAX_PLAYERS.default),
+  maxPlayers: z.int().min(MAX_PLAYERS.min).max(MAX_PLAYERS.max),
+};
+
+// The settings a host picks when creating a room. Missing fields get their default. Unknown fields
+// are rejected.
+export const roomSettingsSchema = z.strictObject({
+  categoryId: settingFields.categoryId.default(null),
+  questionCount: settingFields.questionCount.default(10),
+  questionDurationSec: settingFields.questionDurationSec.default(QUESTION_DURATION_SEC.default),
+  revealDurationSec: settingFields.revealDurationSec.default(REVEAL_DURATION_SEC.default),
+  maxPlayers: settingFields.maxPlayers.default(MAX_PLAYERS.default),
 });
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>;
+
+// game:rematch's payload: the settings for the next game in the same room. A missing field keeps the
+// last game's value, so {} plays again with the same rules. Unknown fields are rejected.
+export const rematchSettingsSchema = z.strictObject(settingFields).partial();
+
+export type RematchSettings = z.infer<typeof rematchSettingsSchema>;
 
 // "player" answers and scores. "spectator" is a host who only runs and watches the game, for example
 // on a big screen at a games night: never answers, never scores, doesn't take a player seat.
@@ -118,6 +125,8 @@ export type LobbyPlayer = {
   isHost: boolean;
   role: PlayerRoleValue;
   connectionStatus: ConnectionStatusValue;
+  // Games won in this room so far (rematches keep them).
+  wins: number;
 };
 
 export type RoomLobbyData = {
@@ -130,6 +139,8 @@ export type RoomLobbyData = {
   questionDurationSec: number;
   revealDurationSec: number;
   maxPlayers: number;
+  // 1 for the first game in the room; each rematch adds one.
+  gameNumber: number;
   hostPlayerId: string | null;
   // In join order.
   players: LobbyPlayer[];

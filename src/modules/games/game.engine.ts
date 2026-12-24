@@ -109,6 +109,7 @@ export function createLobbyState(room: {
         disconnectedAt: null,
         shootoutStatus: "none",
         shootoutPoints: 0,
+        wins: 0,
       },
     ],
     questions: [],
@@ -117,6 +118,7 @@ export function createLobbyState(room: {
     endReason: null,
     decidedBy: null,
     stateVersion: 0,
+    gameNumber: 1,
     lastActivityAt: room.now,
     startedAt: null,
     endedAt: null,
@@ -146,6 +148,7 @@ export function playerJoined(
     disconnectedAt: null,
     shootoutStatus: "none",
     shootoutPoints: 0,
+    wins: 0,
   });
   state.lastActivityAt = ctx.now;
 
@@ -625,13 +628,16 @@ function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineC
   });
 }
 
-// Ends the game and sends the results: the only message with everyone's scores (§24.1).
-// Changes `state` in place; callers pass their own copy.
+// Ends the game and sends the results: the only message with everyone's scores (§24.1). Each winner
+// gets a win in this room. Changes `state` in place; callers pass their own copy.
 function finishRoom(
   state: RoomState,
   ctx: EngineContext,
   result: Omit<RoomEvents["game:finished"], "standings" | "stateVersion">,
 ): Effect[] {
+  for (const player of state.players) {
+    if (result.winnerIds.includes(player.id)) player.wins += 1;
+  }
   state.status = "finished";
   state.stage = "results";
   state.endReason = result.endReason;
@@ -654,7 +660,13 @@ function standingsOf(state: RoomState): RoomEvents["game:finished"]["standings"]
   return state.players
     .filter((player) => player.role === "player")
     .sort((a, b) => b.score - a.score || a.joinOrder - b.joinOrder)
-    .map(({ id, displayName, score, status }) => ({ playerId: id, displayName, score, status }));
+    .map(({ id, displayName, score, status, wins }) => ({
+      playerId: id,
+      displayName,
+      score,
+      status,
+      wins,
+    }));
 }
 
 // ─── Ending early (§7 step 10, G9) ───────────────────────────────────
@@ -697,6 +709,63 @@ function stopGame(
   return [{ type: "clearTimer", slot: "progress" }, ...finish];
 }
 
+// ─── Rematch ─────────────────────────────────────────────────────────
+
+// Why this player can't start a rematch now, or null if they can. Lets the caller check before
+// reading the question bank for the new settings.
+export function rematchRefusal(
+  current: RoomState,
+  playerId: string,
+): Extract<EngineResult, { ok: false }> | null {
+  if (current.status !== "finished") return { ok: false, code: "gameNotFinished" };
+  if (playerId !== current.hostPlayerId) return { ok: false, code: "notHost" };
+  return null;
+}
+
+// The host plays again in the same room once the game has finished. Everyone still in the room goes
+// back to the lobby with their score cleared but their wins kept; players who left are removed, as in
+// a lobby. New players may join again until the next start. Each player is sent the full room state,
+// since nearly everything on their screen changes.
+export function rematch(
+  current: RoomState,
+  action: { playerId: string; settings: GameSettings },
+  ctx: EngineContext,
+): EngineResult {
+  const refusal = rematchRefusal(current, action.playerId);
+  if (refusal) return refusal;
+
+  const staying = current.players.filter((p) => p.status === "active");
+  const seats = staying.filter((p) => p.role === "player").length;
+  if (action.settings.maxPlayers < seats) {
+    return {
+      ok: false,
+      code: "validationError",
+      message: `maxPlayers: There are already ${seats} players in the room`,
+    };
+  }
+
+  const state = structuredClone(current);
+  state.players = state.players
+    .filter((p) => p.status === "active")
+    .map((p) => ({ ...p, score: 0, shootoutStatus: "none", shootoutPoints: 0 }));
+  state.status = "waiting";
+  state.stage = "lobby";
+  state.phase = "main";
+  state.settings = action.settings;
+  state.questions = [];
+  state.currentQuestionIndex = -1;
+  state.nextQuestionAt = null;
+  state.endReason = null;
+  state.decidedBy = null;
+  state.startedAt = null;
+  state.endedAt = null;
+  state.lastActivityAt = ctx.now;
+  state.gameNumber += 1;
+  nextVersion(state);
+
+  return { ok: true, state, effects: [{ type: "pushRoomState" }] };
+}
+
 // ─── Leaving and host changes (G2, G3) ───────────────────────────────
 
 // Closes a lobby for good: its code stops working. Only lobbies close (a game finishes instead), so
@@ -724,21 +793,31 @@ function transferHost(state: RoomState): Effect[] {
 // A player leaves on purpose (room:leave). In the lobby they are removed; during a game they are
 // marked left, keep their score for the results and stop counting as a player. A leaving host hands
 // the role on at once. An empty lobby closes; a game with no players left finishes as abandoned
-// (all decided 2026-12-11). Leaving twice, or after the game, changes nothing.
+// (all decided 2026-12-11). After the game, on the results, they are marked left too, so a rematch
+// doesn't take them back to the lobby, and a leaving host hands the role on so someone can start one.
+// Leaving twice, or a closed room, changes nothing.
 export function leave(
   current: RoomState,
   action: { playerId: string },
   ctx: EngineContext,
 ): EngineResult {
   const leaver = current.players.find((p) => p.id === action.playerId);
-  const open = current.status === "waiting" || current.status === "inProgress";
-  if (!leaver || leaver.status === "left" || !open) {
+  if (!leaver || leaver.status === "left" || current.status === "closed") {
     return { ok: true, state: current, effects: [] };
   }
 
   const state = structuredClone(current);
   const wasHost = leaver.id === state.hostPlayerId;
   state.lastActivityAt = ctx.now;
+
+  if (state.status === "finished") {
+    state.players.find((p) => p.id === leaver.id)!.status = "left";
+    const effects: Effect[] = [
+      broadcast("room:playerLeft", { playerId: leaver.id, stateVersion: nextVersion(state) }),
+    ];
+    if (wasHost) effects.push(...transferHost(state));
+    return { ok: true, state, effects };
+  }
 
   if (state.status === "waiting") {
     state.players = state.players.filter((p) => p.id !== leaver.id);
@@ -801,17 +880,28 @@ function startAbandonTimer(before: RoomState, after: RoomState, ctx: EngineConte
   ];
 }
 
+// True while players are still in the room and its host matters: a lobby, a game, or the results
+// (where the host can start a rematch).
+function hostedRoom(state: RoomState): boolean {
+  return state.status !== "closed";
+}
+
 // A player's socket dropped. They stay in the room with their score. A disconnected host has
-// HOST_TRANSFER_MS to come back before the role moves on. A disconnected player doesn't hold a
-// question open (G4), so this can close it as all locked out.
+// HOST_TRANSFER_MS to come back before the role moves on, on the results too, so someone else can
+// start a rematch. A disconnected player doesn't hold a question open (G4), so this can close it as
+// all locked out.
 export function playerDisconnected(
   current: RoomState,
   action: { playerId: string },
   ctx: EngineContext,
 ): EngineResult {
   const player = current.players.find((p) => p.id === action.playerId);
-  const open = current.status === "waiting" || current.status === "inProgress";
-  if (!player || player.status === "left" || player.connection === "disconnected" || !open) {
+  if (
+    !player ||
+    player.status === "left" ||
+    player.connection === "disconnected" ||
+    !hostedRoom(current)
+  ) {
     return { ok: true, state: current, effects: [] };
   }
 
@@ -841,15 +931,20 @@ export function playerDisconnected(
 }
 
 // A disconnected player is back. A host who returns in time keeps the role; one who was replaced
-// comes back as a normal player (G3).
+// comes back as a normal player (G3). On the results, a host who has been gone for HOST_TRANSFER_MS
+// with nobody else there to take over hands the role to whoever comes back first.
 export function playerReconnected(
   current: RoomState,
   action: { playerId: string },
   ctx: EngineContext,
 ): EngineResult {
   const player = current.players.find((p) => p.id === action.playerId);
-  const open = current.status === "waiting" || current.status === "inProgress";
-  if (!player || player.status === "left" || player.connection === "connected" || !open) {
+  if (
+    !player ||
+    player.status === "left" ||
+    player.connection === "connected" ||
+    !hostedRoom(current)
+  ) {
     return { ok: true, state: current, effects: [] };
   }
 
@@ -865,6 +960,15 @@ export function playerReconnected(
   if (player.id === state.hostPlayerId) effects.push({ type: "clearTimer", slot: "hostTransfer" });
   // Someone is back, so the room isn't abandoned.
   if (nobodyConnected(current)) effects.push({ type: "clearTimer", slot: "abandon" });
+
+  const host = state.players.find((p) => p.id === state.hostPlayerId);
+  if (
+    state.status === "finished" &&
+    host?.disconnectedAt != null &&
+    ctx.now - host.disconnectedAt >= HOST_TRANSFER_MS
+  ) {
+    effects.push(...transferHost(state));
+  }
   return { ok: true, state, effects };
 }
 
@@ -885,21 +989,30 @@ export function abandonDue(current: RoomState, ctx: EngineContext): EngineResult
 
 // The host-transfer timer fired: the host has been disconnected for HOST_TRANSFER_MS. The role goes
 // to the earliest-joined connected answering player. If nobody else is connected either, the host
-// keeps it for now and the timer is set again. An old timer (the host came back, or changed) does nothing.
+// keeps it for now and the timer is set again, except on the results: there the next player to come
+// back takes the role (playerReconnected), so a room everyone has left doesn't keep a timer going.
+// An old timer (the host came back, or changed) does nothing.
 export function hostTransferDue(
   current: RoomState,
   action: { hostPlayerId: string },
   ctx: EngineContext,
 ): EngineResult {
   const host = current.players.find((p) => p.id === current.hostPlayerId);
-  const open = current.status === "waiting" || current.status === "inProgress";
-  if (!open || !host || host.id !== action.hostPlayerId || host.connection === "connected") {
+  if (
+    !hostedRoom(current) ||
+    !host ||
+    host.id !== action.hostPlayerId ||
+    host.connection === "connected"
+  ) {
     return { ok: true, state: current, effects: [] };
   }
 
   const someoneConnected = answeringPlayers(current).some(
     (p) => p.id !== host.id && p.connection === "connected",
   );
+  if (!someoneConnected && current.status === "finished") {
+    return { ok: true, state: current, effects: [] };
+  }
   if (!someoneConnected) {
     const timer = { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: host.id } as const;
     return {
@@ -1029,14 +1142,16 @@ export function buildRoomView(
     stage: state.stage,
     phase: state.phase,
     settings: state.settings,
+    gameNumber: state.gameNumber,
     hostPlayerId: state.hostPlayerId,
-    players: state.players.map(({ id, displayName, isHost, role, status, connection }) => ({
+    players: state.players.map(({ id, displayName, isHost, role, status, connection, wins }) => ({
       id,
       displayName,
       isHost,
       role,
       status,
       connection,
+      wins,
     })),
     me: {
       playerId: me.id,

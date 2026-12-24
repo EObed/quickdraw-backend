@@ -9,7 +9,10 @@ import { resetGameData } from "../../test/helpers.js";
 import { AppError } from "../../utils/app-error.js";
 import { ANSWER_GRACE_MS, questionDeadlinePassed, submitAnswer } from "../games/game.engine.js";
 import { GameManager } from "../games/game.manager.js";
-import type { BroadcastEffect, EngineContext, SendEffect } from "../games/game.types.js";
+import type { EngineContext } from "../games/game.types.js";
+import type { GameManagerOptions } from "../games/game.manager.js";
+
+type Delivered = Parameters<GameManagerOptions["deliver"]>[1];
 import { pickRandomQuestions } from "../questions/questions.service.js";
 import { createRoom, joinRoom } from "../rooms/rooms.service.js";
 import { liveGames } from "./live-games.js";
@@ -22,7 +25,7 @@ const TIMEOUT_MS = 120_000;
 
 const store = new PrismaGameStore();
 let now = Date.now();
-let delivered: (BroadcastEffect | SendEffect)[] = [];
+let delivered: Delivered[] = [];
 let manager: GameManager;
 
 beforeEach(async () => {
@@ -194,7 +197,9 @@ describe("a correct answer at the exact moment the time runs out", () => {
           expect(second).toEqual({ ok: false, code: "questionClosed" });
         }
         // Exactly one close, one way or the other.
-        expect(delivered.filter((m) => m.event === "question:closed")).toHaveLength(1);
+        expect(delivered.filter((m) => "event" in m && m.event === "question:closed")).toHaveLength(
+          1,
+        );
 
         const db = await stored(roomId, live.id);
         expect(db.question.endReason).toBe(answerFirst ? "correctAnswer" : "timeout");

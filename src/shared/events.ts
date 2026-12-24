@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import type { ApiResponse } from "./api.js";
+import type { RematchSettings } from "./rooms.js";
 
 // ─── Values used in the messages ─────────────────────────────────────
 
@@ -87,8 +88,14 @@ export type RoomEvents = {
     endReason: RoomEndReason;
     decidedBy: DecidedBy;
     winnerIds: string[];
-    // Answering players only: a spectating host is never ranked.
-    standings: { playerId: string; displayName: string; score: number; status: PlayerStatus }[];
+    // Answering players only: a spectating host is never ranked. wins counts this game too.
+    standings: {
+      playerId: string;
+      displayName: string;
+      score: number;
+      status: PlayerStatus;
+      wins: number;
+    }[];
     shootout: {
       contenderIds: string[];
       points: Record<string, number>;
@@ -126,8 +133,10 @@ export type RoomStateData = {
   stage: Stage;
   phase: GamePhase;
   settings: GameSettings;
+  // 1 for the first game in the room; each rematch adds one.
+  gameNumber: number;
   hostPlayerId: string | null;
-  // In join order. No scores.
+  // In join order. No scores, but games won in this room so far (finished games, so not secret).
   players: {
     id: string;
     displayName: string;
@@ -135,6 +144,7 @@ export type RoomStateData = {
     role: PlayerRole;
     status: PlayerStatus;
     connection: ConnectionStatus;
+    wins: number;
   }[];
   // Only this player's own score and shootout points.
   me: {
@@ -186,6 +196,9 @@ export type ClientToServerEvents = {
   // Host only.
   "game:start": (ack: Ack) => void;
   "game:end": (ack: Ack) => void;
+  // Once the game has finished: back to the lobby for another game in the same room, with these
+  // settings ({} keeps the last game's). Everyone is then sent room:state.
+  "game:rematch": (payload: RematchSettings, ack: Ack) => void;
   "answer:submit": (payload: AnswerSubmitPayload, ack: Ack) => void;
 };
 
@@ -194,7 +207,8 @@ export type ServerToClientEvents = {
 } & {
   [E in keyof PlayerEvents]: (payload: PlayerEvents[E]) => void;
 } & {
-  // The full room state, pushed when the server wants the client to start again from it.
+  // The full room state, pushed when the server wants the client to start again from it, e.g. after
+  // the host starts a rematch.
   "room:state": (payload: RoomStateData) => void;
   // This player connected somewhere else (another tab or device), so this socket is being dropped
   // (G15). Show "You joined from another tab" instead of reconnecting.

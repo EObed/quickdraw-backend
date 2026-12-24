@@ -287,6 +287,7 @@ describe("GET /api/rooms/:code", () => {
       questionDurationSec: 20,
       revealDurationSec: 4,
       maxPlayers: 12,
+      gameNumber: 1,
       hostPlayerId: host.playerId,
       players: [
         {
@@ -295,6 +296,7 @@ describe("GET /api/rooms/:code", () => {
           isHost: true,
           role: "player",
           connectionStatus: "connected",
+          wins: 0,
         },
         {
           id: kofi.playerId,
@@ -302,6 +304,7 @@ describe("GET /api/rooms/:code", () => {
           isHost: false,
           role: "player",
           connectionStatus: "connected",
+          wins: 0,
         },
       ],
     });
@@ -562,8 +565,8 @@ describe("GET /api/rooms/:code/results (G17)", () => {
       decidedBy: "score",
       winnerIds: [kofi.playerId],
       standings: [
-        { playerId: kofi.playerId, displayName: "Kofi", score: 1, status: "active" },
-        { playerId: ama.playerId, displayName: "Ama", score: 0, status: "active" },
+        { playerId: kofi.playerId, displayName: "Kofi", score: 1, status: "active", wins: 1 },
+        { playerId: ama.playerId, displayName: "Ama", score: 0, status: "active", wins: 0 },
       ],
       shootout: null,
     });
