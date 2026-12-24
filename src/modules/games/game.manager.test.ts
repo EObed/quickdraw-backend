@@ -16,14 +16,17 @@ import {
   seededRandom,
   START,
 } from "./engine-test-helpers.js";
-import type { BroadcastEffect, RoomState, SendEffect } from "./game.types.js";
+import type { GameManagerOptions } from "./game.manager.js";
+import type { RoomState } from "./game.types.js";
+
+type Delivered = Parameters<GameManagerOptions["deliver"]>[1];
 
 const ROOM = "room-1";
 const QUESTION_MS = 20_000;
 const REVEAL_MS = 4_000;
 
 describe("GameManager", () => {
-  let delivered: (BroadcastEffect | SendEffect)[];
+  let delivered: Delivered[];
   let store: ReturnType<typeof memoryStore>;
   let manager: GameManager;
 
@@ -48,7 +51,8 @@ describe("GameManager", () => {
     vi.useRealTimers();
   });
 
-  const events = () => delivered.map((message) => message.event);
+  const events = () =>
+    delivered.map((message) => ("event" in message ? message.event : message.type));
   const start = () =>
     manager.dispatch(ROOM, { type: "startGame", playerId: "p1", questions: makeQuestions(5) });
   const live = () => {
@@ -323,7 +327,8 @@ describe("GameManager", () => {
     const broken = new GameManager({
       store: memoryStore(),
       deliver: (_roomId, message) => {
-        if (message.event === "question:closed") throw new Error("socket down");
+        if (message.type !== "pushRoomState" && message.event === "question:closed")
+          throw new Error("socket down");
       },
       allowSoloStart: false,
     });
@@ -533,7 +538,7 @@ describe("GameManager.cleanup (cleanup sweep, G11)", () => {
 
 describe("GameManager.join (G2, G8)", () => {
   const newPlayer = { id: "p9", displayName: "Player 9", joinOrder: 9 };
-  let delivered: (BroadcastEffect | SendEffect)[];
+  let delivered: Delivered[];
   let store: ReturnType<typeof memoryStore>;
   let manager: GameManager;
 
@@ -556,7 +561,7 @@ describe("GameManager.join (G2, G8)", () => {
     expect(result.ok).toBe(true);
     expect(save).toHaveBeenCalledOnce();
     expect(manager.getRoom(ROOM)?.players.map((p) => p.id)).toEqual(["p1", "p2", "p9"]);
-    expect(delivered.map((m) => m.event)).toEqual(["room:playerJoined"]);
+    expect(delivered.map((m) => ("event" in m ? m.event : m.type))).toEqual(["room:playerJoined"]);
     // Saved like any other change (write-through).
     expect(store.saved.get(ROOM)).toBe(manager.getRoom(ROOM));
   });
@@ -655,6 +660,77 @@ describe("GameManager.start (questions picked in the queue)", () => {
     expect(result).toMatchObject({ ok: false, code: "notEnoughQuestions" });
     expect(!result.ok && result.message).toContain("4 available");
     expect(manager.getRoom(ROOM)?.status).toBe("waiting");
+  });
+});
+
+describe("GameManager.rematch (settings checked in the queue)", () => {
+  let store: ReturnType<typeof memoryStore>;
+  let manager: GameManager;
+  let delivered: Delivered[];
+
+  // A finished game in the store.
+  beforeEach(() => {
+    delivered = [];
+    const finished: RoomState = {
+      ...makeLobby(3, { questionCount: 3 }),
+      status: "finished",
+      stage: "results",
+      endReason: "completed",
+      decidedBy: "score",
+      endedAt: START,
+    };
+    store = memoryStore([finished]);
+    manager = new GameManager({
+      store,
+      deliver: (_roomId, message) => delivered.push(message),
+      allowSoloStart: false,
+    });
+  });
+  afterEach(() => manager.stop());
+
+  it("checks the merged settings, saves the lobby and pushes everyone the room state", async () => {
+    const check = vi.fn(async () => {});
+
+    const result = await manager.rematch(ROOM, "p1", { questionDurationSec: 30 }, check);
+
+    expect(result.ok).toBe(true);
+    expect(check).toHaveBeenCalledWith({
+      categoryId: null,
+      questionCount: 3,
+      questionDurationSec: 30,
+      revealDurationSec: 4,
+      maxPlayers: 12,
+    });
+    expect(store.saved.get(ROOM)).toMatchObject({ status: "waiting", gameNumber: 2 });
+    expect(delivered).toEqual([{ type: "pushRoomState" }]);
+  });
+
+  it("never checks the bank for a rematch the engine would refuse", async () => {
+    const check = vi.fn(async () => {});
+
+    await expect(manager.rematch(ROOM, "p2", {}, check)).resolves.toEqual({
+      ok: false,
+      code: "notHost",
+    });
+    await manager.rematch(ROOM, "p1", {}, check);
+    await expect(manager.rematch(ROOM, "p1", {}, check)).resolves.toEqual({
+      ok: false,
+      code: "gameNotFinished",
+    });
+    expect(check).toHaveBeenCalledOnce();
+  });
+
+  it("passes on the check's refusal and leaves the results in place", async () => {
+    const result = await manager.rematch(ROOM, "p1", { questionCount: 30 }, async () => {
+      throw new AppError("notEnoughQuestions", "Not enough questions (20 available)");
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "notEnoughQuestions",
+      message: "Not enough questions (20 available)",
+    });
+    expect(manager.getRoom(ROOM)?.status).toBe("finished");
   });
 });
 

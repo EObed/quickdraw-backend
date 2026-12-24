@@ -19,6 +19,8 @@ import {
   playerReconnected,
   questionDeadlinePassed,
   questionsToPick,
+  rematch,
+  rematchRefusal,
   revealOver,
   serverRestarted,
   shootoutIntroOver,
@@ -32,6 +34,7 @@ import type {
   EngineContext,
   EngineResult,
   GameSettings,
+  PushRoomStateEffect,
   RoomState,
   SendEffect,
   SourceQuestion,
@@ -50,8 +53,9 @@ export const CLEANUP_INTERVAL_MS = 15 * 60_000;
 export type GameManagerOptions = {
   // Where rooms are loaded from and every change is saved (PrismaGameStore in the app).
   store: GameStore;
-  // Sends a message to the room or to one player. Phase 5 passes Socket.IO in here.
-  deliver: (roomId: string, message: BroadcastEffect | SendEffect) => void;
+  // Sends a message to the room or to one player, or each player their room state. Phase 5 passes
+  // Socket.IO in here.
+  deliver: (roomId: string, message: BroadcastEffect | SendEffect | PushRoomStateEffect) => void;
   // Allows solo starts, for testing in development (G2).
   allowSoloStart: boolean;
   // The rest can be swapped in tests; by default the real clock, randomness and ids are used.
@@ -134,6 +138,33 @@ export class GameManager {
       if (refusal) return refusal;
       const questions = await pickQuestions(state.settings, questionsToPick(state.settings));
       return this.run(roomId, { type: "startGame", playerId, questions });
+    });
+  }
+
+  // The host plays again in the same room once the game has finished. `changes` are the settings to
+  // change; the rest stay as they were. The engine's checks run on the live state first; then
+  // `checkSettings` makes sure the question bank can support the new settings (throwing an AppError
+  // such as notEnoughQuestions, which becomes the result), and the room goes back to its lobby.
+  rematch(
+    roomId: string,
+    playerId: string,
+    changes: Partial<GameSettings>,
+    checkSettings: (settings: GameSettings) => Promise<void>,
+  ): Promise<EngineResult> {
+    return this.inQueue(roomId, "rematch", async () => {
+      const state = await this.load(roomId);
+      if (!state) return { ok: false, code: "roomNotFound" };
+      const refusal = rematchRefusal(state, playerId);
+      if (refusal) return refusal;
+      const settings = { ...state.settings, ...changes };
+      try {
+        await checkSettings(settings);
+      } catch (error) {
+        if (error instanceof AppError)
+          return { ok: false, code: error.code, message: error.message };
+        throw error;
+      }
+      return this.run(roomId, { type: "rematch", playerId, settings });
     });
   }
 
@@ -302,6 +333,8 @@ export class GameManager {
         return submitAnswer(state, action, ctx);
       case "endGame":
         return endGame(state, action, ctx);
+      case "rematch":
+        return rematch(state, action, ctx);
       case "leave":
         return leave(state, action, ctx);
       case "playerDisconnected":

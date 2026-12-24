@@ -84,6 +84,7 @@ export const roomEventSchemas = {
         displayName: z.string(),
         score: z.number().int(),
         status: z.enum(["active", "left"]),
+        wins: z.number().int(),
       }),
     ),
     shootout: z

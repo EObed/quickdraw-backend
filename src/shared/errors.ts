@@ -18,6 +18,7 @@ export const ERROR_STATUS = {
   notEnoughPlayers: 409,
   questionClosed: 409,
   alreadyAnswered: 409,
+  gameNotFinished: 409,
   rateLimited: 429,
   internalError: 500,
 } as const;
@@ -40,6 +41,7 @@ export const DEFAULT_ERROR_MESSAGES: Record<ErrorCode, string> = {
   notEnoughPlayers: "You need at least 2 players to start",
   questionClosed: "This question is closed",
   alreadyAnswered: "You have already answered this question",
+  gameNotFinished: "This game hasn't finished yet",
   rateLimited: "Too many requests, please slow down",
   internalError: "Something went wrong",
 };

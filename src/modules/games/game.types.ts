@@ -61,6 +61,8 @@ export type PlayerState = {
   disconnectedAt: number | null;
   shootoutStatus: ShootoutStatus;
   shootoutPoints: number;
+  // Games won in this room, kept across rematches.
+  wins: number;
 };
 
 // The copy of a question used in this game, kept even if the question bank changes (§5).
@@ -123,6 +125,8 @@ export type RoomState = {
   decidedBy: DecidedBy | null;
   // Goes up by one with every change sent to players, so clients can ignore old messages (G19).
   stateVersion: number;
+  // 1 for the first game in the room; each rematch adds one.
+  gameNumber: number;
   lastActivityAt: number;
   startedAt: number | null;
   endedAt: number | null;
@@ -158,6 +162,8 @@ export type EngineAction =
   | { type: "startGame"; playerId: string; questions: SourceQuestion[] }
   | { type: "submitAnswer"; playerId: string; questionId: string; optionId: OptionId }
   | { type: "endGame"; playerId: string }
+  // settings: the next game's, already merged with the last game's and checked against the bank.
+  | { type: "rematch"; playerId: string; settings: GameSettings }
   | { type: "leave"; playerId: string }
   | { type: "playerDisconnected"; playerId: string }
   | { type: "playerReconnected"; playerId: string }
@@ -196,9 +202,13 @@ export type SendEffect = {
   [E in keyof PlayerEvents]: { type: "send"; playerId: string; event: E; payload: PlayerEvents[E] };
 }[keyof PlayerEvents];
 
+// Everyone in the room is sent their own full room:state, to start again from it (after a rematch).
+export type PushRoomStateEffect = { type: "pushRoomState" };
+
 export type Effect =
   | BroadcastEffect
   | SendEffect
+  | PushRoomStateEffect
   | { type: "setTimer"; at: number; timer: Timer }
   | { type: "clearTimer"; slot: TimerSlot };
 

@@ -60,6 +60,12 @@ export class PrismaGameStore implements GameStore {
   // is still active (so there can never be two winners), and a player has one answer per question.
   async save(before: RoomState, after: RoomState): Promise<void> {
     await prisma.$transaction(async (tx) => {
+      // A rematch clears the last game's questions; their answers go with them (onDelete: Cascade).
+      const removed = before.questions.filter((b) => !after.questions.some((q) => q.id === b.id));
+      if (removed.length > 0) {
+        await tx.gameQuestion.deleteMany({ where: { id: { in: removed.map((q) => q.id) } } });
+      }
+
       // New answers. The unique (question, player) rule turns a second one away (G9).
       const answers = after.questions.flatMap((q) => {
         const earlier = before.questions.find((b) => b.id === q.id)?.attempts ?? {};
@@ -102,7 +108,8 @@ export class PrismaGameStore implements GameStore {
         }
       }
 
-      // Players. Joining is saved by the REST join route, so only changes and lobby leavers are written.
+      // Players. Joining is saved by the REST join route, so only changes and removed players (lobby
+      // leavers, and game leavers at a rematch) are written.
       for (const old of before.players) {
         const now = after.players.find((p) => p.id === old.id);
         if (!now) {
@@ -127,6 +134,9 @@ export class PrismaGameStore implements GameStore {
           currentQuestionIndex: after.currentQuestionIndex,
           nextQuestionAt: toDate(after.nextQuestionAt),
           stateVersion: after.stateVersion,
+          gameNumber: after.gameNumber,
+          // Only a rematch changes these.
+          ...after.settings,
           lastActivityAt: new Date(after.lastActivityAt),
           startedAt: toDate(after.startedAt),
           endedAt: toDate(after.endedAt),
@@ -187,7 +197,8 @@ function playerChanged(a: PlayerState, b: PlayerState): boolean {
     a.connection !== b.connection ||
     a.disconnectedAt !== b.disconnectedAt ||
     a.shootoutStatus !== b.shootoutStatus ||
-    a.shootoutPoints !== b.shootoutPoints
+    a.shootoutPoints !== b.shootoutPoints ||
+    a.wins !== b.wins
   );
 }
 
@@ -207,6 +218,7 @@ function playerProgress(old: PlayerState, now: PlayerState, actionTime: number) 
     connectionStatus: now.connection,
     shootoutStatus: now.shootoutStatus,
     shootoutPoints: now.shootoutPoints,
+    wins: now.wins,
     lastSeenAt,
   };
 }
@@ -270,6 +282,7 @@ export function toRoomState(row: RoomRow): RoomState {
       disconnectedAt: p.connectionStatus === "disconnected" ? p.lastSeenAt.getTime() : null,
       shootoutStatus: p.shootoutStatus,
       shootoutPoints: p.shootoutPoints,
+      wins: p.wins,
     })),
     questions,
     currentQuestionIndex,
@@ -277,6 +290,7 @@ export function toRoomState(row: RoomRow): RoomState {
     endReason: row.endReason,
     decidedBy: row.decidedBy,
     stateVersion: row.stateVersion,
+    gameNumber: row.gameNumber,
     lastActivityAt: row.lastActivityAt.getTime(),
     startedAt: toTime(row.startedAt),
     endedAt: toTime(row.endedAt),

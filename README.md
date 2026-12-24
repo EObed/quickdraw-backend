@@ -138,6 +138,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 
 - A sweep runs in the server at boot and every 15 minutes (the free tier has no cron).
 - A lobby with no activity for 2 hours is closed, and its code stops working.
+- A finished room that the host takes back to its lobby with `game:rematch` is a lobby again, so the 2-hour rule applies to it.
 - Finished **and closed** rooms are deleted 7 days after they ended, with their players, questions and answers.
 - Finished and closed rooms are also dropped from the server's memory; they can still be loaded from the database until they are deleted.
 
@@ -148,6 +149,7 @@ Gameplay rules for version one, taken from guide §23 and §24. If a rule change
 - `room:join` sends nothing: the socket's ticket already says which player and room it is for.
 - `answer:submit` sends exactly `{ questionId, optionId }`; anything else, including an extra key, gets `validationError`. Its result arrives as `answer:feedback` (to that player only) and `question:closed` (to everyone).
 - `game:start` picks the questions on the server, after checking the player is the host and the lobby can start, so a refused start never touches the question bank.
+- `game:rematch` (host only, once the game has finished) takes the room back to its lobby for another game. Its payload is the settings to change (`{}` keeps the last game's); they are checked like a new room's. Scores, the shootout and the last game's questions are cleared, players who left are removed, and new players may join again until the next start. Each player's `wins` in the room are kept (a shared win counts for each winner), and `gameNumber` goes up by one. Everyone is then pushed `room:state`.
 - The full room state comes back in the `room:join` acknowledgement, and the server can also push it at any time as a `room:state` event.
 - A player counts as connected from `room:join`, and as disconnected when their live socket drops. A tab replaced by a newer one doesn't count as a drop.
 - Joining a lobby over REST runs in the room's queue, so a join and the host's start can never overlap: a player is either in the game or turned away with `gameAlreadyStarted`.

@@ -90,6 +90,7 @@ describe("PrismaGameStore.load", () => {
       decidedBy: null,
       // Kofi joining was a live change.
       stateVersion: 1,
+      gameNumber: 1,
       startedAt: null,
       endedAt: null,
     });
@@ -106,6 +107,7 @@ describe("PrismaGameStore.load", () => {
         disconnectedAt: null,
         shootoutStatus: "none",
         shootoutPoints: 0,
+        wins: 0,
       },
       expect.objectContaining({ id: kofiId, displayName: "Kofi", joinOrder: 2, isHost: false }),
     ]);
@@ -312,6 +314,36 @@ describe("PrismaGameStore.save, through the GameManager", () => {
     const esiRow = await prisma.gamePlayer.findUniqueOrThrow({ where: { id: esiId } });
     expect(esiRow.score).toBe(1);
     expect(await prisma.answerSubmission.count({ where: { gameQuestion: { roomId } } })).toBe(2);
+  });
+
+  it("saves a rematch: the last game's questions and leavers go, wins and new settings stay", async () => {
+    const { roomId, amaId, kofiId, esiId } = await startedGame();
+    now += 1_000;
+    await answer(roomId, esiId, true);
+    await manager.dispatch(roomId, { type: "leave", playerId: kofiId });
+    await manager.dispatch(roomId, { type: "endGame", playerId: amaId });
+
+    now += 10_000;
+    const result = await manager.rematch(roomId, amaId, { questionCount: 15 }, async () => {});
+    expect(result.ok).toBe(true);
+    await expectSavedMatchesMemory(roomId);
+
+    expect(await prisma.gameQuestion.count({ where: { roomId } })).toBe(0);
+    expect(await prisma.gamePlayer.findUnique({ where: { id: kofiId } })).toBeNull();
+    const esiRow = await prisma.gamePlayer.findUniqueOrThrow({ where: { id: esiId } });
+    expect(esiRow).toMatchObject({ score: 0, wins: 1 });
+    const room = await prisma.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
+    expect(room).toMatchObject({ status: "waiting", gameNumber: 2, questionCount: 15 });
+
+    // The next game starts in the same room, with new questions in positions 1, 2, 3 …
+    const questions = await pickRandomQuestions({ categoryId: null, limit: 20 });
+    const started = await manager.dispatch(roomId, {
+      type: "startGame",
+      playerId: amaId,
+      questions,
+    });
+    expect(started.ok).toBe(true);
+    await expectSavedMatchesMemory(roomId);
   });
 
   it("removes a player who leaves the lobby and saves the new host", async () => {

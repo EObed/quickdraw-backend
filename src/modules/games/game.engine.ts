@@ -109,6 +109,7 @@ export function createLobbyState(room: {
         disconnectedAt: null,
         shootoutStatus: "none",
         shootoutPoints: 0,
+        wins: 0,
       },
     ],
     questions: [],
@@ -117,6 +118,7 @@ export function createLobbyState(room: {
     endReason: null,
     decidedBy: null,
     stateVersion: 0,
+    gameNumber: 1,
     lastActivityAt: room.now,
     startedAt: null,
     endedAt: null,
@@ -146,6 +148,7 @@ export function playerJoined(
     disconnectedAt: null,
     shootoutStatus: "none",
     shootoutPoints: 0,
+    wins: 0,
   });
   state.lastActivityAt = ctx.now;
 
@@ -625,13 +628,16 @@ function finishMainGame(state: RoomState, endReason: RoomEndReason, ctx: EngineC
   });
 }
 
-// Ends the game and sends the results: the only message with everyone's scores (§24.1).
-// Changes `state` in place; callers pass their own copy.
+// Ends the game and sends the results: the only message with everyone's scores (§24.1). Each winner
+// gets a win in this room. Changes `state` in place; callers pass their own copy.
 function finishRoom(
   state: RoomState,
   ctx: EngineContext,
   result: Omit<RoomEvents["game:finished"], "standings" | "stateVersion">,
 ): Effect[] {
+  for (const player of state.players) {
+    if (result.winnerIds.includes(player.id)) player.wins += 1;
+  }
   state.status = "finished";
   state.stage = "results";
   state.endReason = result.endReason;
@@ -654,7 +660,13 @@ function standingsOf(state: RoomState): RoomEvents["game:finished"]["standings"]
   return state.players
     .filter((player) => player.role === "player")
     .sort((a, b) => b.score - a.score || a.joinOrder - b.joinOrder)
-    .map(({ id, displayName, score, status }) => ({ playerId: id, displayName, score, status }));
+    .map(({ id, displayName, score, status, wins }) => ({
+      playerId: id,
+      displayName,
+      score,
+      status,
+      wins,
+    }));
 }
 
 // ─── Ending early (§7 step 10, G9) ───────────────────────────────────
@@ -695,6 +707,63 @@ function stopGame(
       ? finishShootout(state, winners ?? shootoutLeaders(state), ctx, endReason)
       : finishMainGame(state, endReason, ctx);
   return [{ type: "clearTimer", slot: "progress" }, ...finish];
+}
+
+// ─── Rematch ─────────────────────────────────────────────────────────
+
+// Why this player can't start a rematch now, or null if they can. Lets the caller check before
+// reading the question bank for the new settings.
+export function rematchRefusal(
+  current: RoomState,
+  playerId: string,
+): Extract<EngineResult, { ok: false }> | null {
+  if (current.status !== "finished") return { ok: false, code: "gameNotFinished" };
+  if (playerId !== current.hostPlayerId) return { ok: false, code: "notHost" };
+  return null;
+}
+
+// The host plays again in the same room once the game has finished. Everyone still in the room goes
+// back to the lobby with their score cleared but their wins kept; players who left are removed, as in
+// a lobby. New players may join again until the next start. Each player is sent the full room state,
+// since nearly everything on their screen changes.
+export function rematch(
+  current: RoomState,
+  action: { playerId: string; settings: GameSettings },
+  ctx: EngineContext,
+): EngineResult {
+  const refusal = rematchRefusal(current, action.playerId);
+  if (refusal) return refusal;
+
+  const staying = current.players.filter((p) => p.status === "active");
+  const seats = staying.filter((p) => p.role === "player").length;
+  if (action.settings.maxPlayers < seats) {
+    return {
+      ok: false,
+      code: "validationError",
+      message: `maxPlayers: There are already ${seats} players in the room`,
+    };
+  }
+
+  const state = structuredClone(current);
+  state.players = state.players
+    .filter((p) => p.status === "active")
+    .map((p) => ({ ...p, score: 0, shootoutStatus: "none", shootoutPoints: 0 }));
+  state.status = "waiting";
+  state.stage = "lobby";
+  state.phase = "main";
+  state.settings = action.settings;
+  state.questions = [];
+  state.currentQuestionIndex = -1;
+  state.nextQuestionAt = null;
+  state.endReason = null;
+  state.decidedBy = null;
+  state.startedAt = null;
+  state.endedAt = null;
+  state.lastActivityAt = ctx.now;
+  state.gameNumber += 1;
+  nextVersion(state);
+
+  return { ok: true, state, effects: [{ type: "pushRoomState" }] };
 }
 
 // ─── Leaving and host changes (G2, G3) ───────────────────────────────
@@ -1029,14 +1098,16 @@ export function buildRoomView(
     stage: state.stage,
     phase: state.phase,
     settings: state.settings,
+    gameNumber: state.gameNumber,
     hostPlayerId: state.hostPlayerId,
-    players: state.players.map(({ id, displayName, isHost, role, status, connection }) => ({
+    players: state.players.map(({ id, displayName, isHost, role, status, connection, wins }) => ({
       id,
       displayName,
       isHost,
       role,
       status,
       connection,
+      wins,
     })),
     me: {
       playerId: me.id,

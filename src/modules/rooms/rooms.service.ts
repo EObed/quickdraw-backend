@@ -175,9 +175,17 @@ export async function getRoomLobby(code: string): Promise<RoomLobbyData> {
       questionDurationSec: true,
       revealDurationSec: true,
       maxPlayers: true,
+      gameNumber: true,
       hostPlayerId: true,
       players: {
-        select: { id: true, displayName: true, isHost: true, role: true, connectionStatus: true },
+        select: {
+          id: true,
+          displayName: true,
+          isHost: true,
+          role: true,
+          connectionStatus: true,
+          wins: true,
+        },
         orderBy: { joinOrder: "asc" },
       },
     },

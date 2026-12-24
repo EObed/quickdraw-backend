@@ -15,6 +15,7 @@ import {
   playerJoined,
   playerReconnected,
   questionDeadlinePassed,
+  rematch,
   RESTART_IDLE_MS,
   revealOver,
   serverRestarted,
@@ -783,9 +784,9 @@ describe("finishing the game", () => {
       decidedBy: "score",
       winnerIds: ["p2"],
       standings: [
-        { playerId: "p2", displayName: "Player 2", score: 2, status: "active" },
-        { playerId: "p3", displayName: "Player 3", score: 1, status: "active" },
-        { playerId: "p1", displayName: "Player 1", score: 0, status: "active" },
+        { playerId: "p2", displayName: "Player 2", score: 2, status: "active", wins: 1 },
+        { playerId: "p3", displayName: "Player 3", score: 1, status: "active", wins: 0 },
+        { playerId: "p1", displayName: "Player 1", score: 0, status: "active", wins: 0 },
       ],
       shootout: null,
       stateVersion: state.stateVersion,
@@ -916,9 +917,9 @@ describe("endGame", () => {
           decidedBy: "score",
           winnerIds: ["p2"],
           standings: [
-            { playerId: "p2", displayName: "Player 2", score: 1, status: "active" },
-            { playerId: "p1", displayName: "Player 1", score: 0, status: "active" },
-            { playerId: "p3", displayName: "Player 3", score: 0, status: "active" },
+            { playerId: "p2", displayName: "Player 2", score: 1, status: "active", wins: 1 },
+            { playerId: "p1", displayName: "Player 1", score: 0, status: "active", wins: 0 },
+            { playerId: "p3", displayName: "Player 3", score: 0, status: "active", wins: 0 },
           ],
           shootout: null,
           stateVersion: result.state.stateVersion,
@@ -1876,9 +1877,9 @@ describe("shootout: playing it out", () => {
       winnerIds: ["p2"],
       // Main-game scores are unchanged by the shootout.
       standings: [
-        { playerId: "p2", displayName: "Player 2", score: 1, status: "active" },
-        { playerId: "p3", displayName: "Player 3", score: 1, status: "active" },
-        { playerId: "p1", displayName: "Player 1", score: 0, status: "active" },
+        { playerId: "p2", displayName: "Player 2", score: 1, status: "active", wins: 1 },
+        { playerId: "p3", displayName: "Player 3", score: 1, status: "active", wins: 0 },
+        { playerId: "p1", displayName: "Player 1", score: 0, status: "active", wins: 0 },
       ],
       shootout: { contenderIds: ["p2", "p3"], points: { p2: 2, p3: 0 }, questionsPlayed: 2 },
       stateVersion: state.stateVersion,
@@ -2468,6 +2469,7 @@ describe("buildRoomView (room:state, G19, §24.1)", () => {
       role: "player",
       status: "active",
       connection: "connected",
+      wins: 0,
     });
 
     expect(view(lobby, "p1")).toEqual({
@@ -2476,6 +2478,7 @@ describe("buildRoomView (room:state, G19, §24.1)", () => {
       stage: "lobby",
       phase: "main",
       settings: lobby.settings,
+      gameNumber: 1,
       hostPlayerId: "p1",
       players: [player(1), player(2)],
       me: {
@@ -2607,5 +2610,124 @@ describe("buildRoomView (room:state, G19, §24.1)", () => {
       expect(finished.state.decidedBy).toBe("shared");
       expect(view(finished.state).results).toEqual(payloadOf(finished.effects, "game:finished"));
     });
+  });
+});
+
+describe("rematch", () => {
+  const LATER = START + 60_000;
+
+  // A finished 3-question game that p2 won 1–0: the host ended it after question 1. `leaver` leaves
+  // during the game.
+  function finishedGame(lobby = makeLobby(3, { questionCount: 3 }), leaver?: string) {
+    let { state } = expectOk(
+      startGame(lobby, { playerId: "p1", questions: makeQuestions(5) }, makeContext()),
+    );
+    if (leaver) state = expectOk(leave(state, { playerId: leaver }, makeContext())).state;
+    const first = state.questions[0]!;
+    const { state: answered } = expectOk(
+      submitAnswer(
+        state,
+        { playerId: "p2", questionId: first.id, optionId: first.snapshot.correctOptionId },
+        makeContext({ now: START + 1_000 }),
+      ),
+    );
+    return expectOk(endGame(answered, { playerId: "p1" }, makeContext({ now: START + 2_000 })))
+      .state;
+  }
+
+  const again = (state: RoomState, settings = state.settings, playerId = "p1") =>
+    rematch(state, { playerId, settings }, makeContext({ now: LATER }));
+
+  it("gives each winner a win when a game finishes", () => {
+    expect(finishedGame().players.map((p) => p.wins)).toEqual([0, 1, 0]);
+  });
+
+  it("takes everyone back to the lobby with the new settings, scores cleared and wins kept", () => {
+    const finished = finishedGame();
+    const settings = { ...finished.settings, questionCount: 15 };
+    const result = expectOk(again(finished, settings));
+
+    expect(result.state).toMatchObject({
+      status: "waiting",
+      stage: "lobby",
+      phase: "main",
+      settings,
+      hostPlayerId: "p1",
+      questions: [],
+      currentQuestionIndex: -1,
+      nextQuestionAt: null,
+      endReason: null,
+      decidedBy: null,
+      startedAt: null,
+      endedAt: null,
+      lastActivityAt: LATER,
+      gameNumber: 2,
+      stateVersion: finished.stateVersion + 1,
+    });
+    expect(
+      result.state.players.map(({ id, score, wins, shootoutStatus, shootoutPoints }) => ({
+        id,
+        score,
+        wins,
+        shootoutStatus,
+        shootoutPoints,
+      })),
+    ).toEqual([
+      { id: "p1", score: 0, wins: 0, shootoutStatus: "none", shootoutPoints: 0 },
+      { id: "p2", score: 0, wins: 1, shootoutStatus: "none", shootoutPoints: 0 },
+      { id: "p3", score: 0, wins: 0, shootoutStatus: "none", shootoutPoints: 0 },
+    ]);
+    // Everyone is sent their own full room state.
+    expect(result.effects).toEqual([{ type: "pushRoomState" }]);
+  });
+
+  it("removes players who left during the game", () => {
+    const finished = finishedGame(makeLobby(3, { questionCount: 3 }), "p3");
+    const { state } = expectOk(again(finished));
+    expect(state.players.map((p) => p.id)).toEqual(["p1", "p2"]);
+  });
+
+  it("lets new players join the lobby again, with no wins", () => {
+    const { state } = expectOk(again(finishedGame()));
+    const joined = expectOk(
+      playerJoined(
+        state,
+        { player: { id: "p4", displayName: "Player 4", joinOrder: 4 } },
+        makeContext({ now: LATER }),
+      ),
+    );
+    expect(joined.state.players.at(-1)).toMatchObject({ id: "p4", wins: 0 });
+  });
+
+  it("adds up wins over several games in the room", () => {
+    const { state: lobby } = expectOk(again(finishedGame()));
+    expect(finishedGame(lobby).players.map((p) => p.wins)).toEqual([0, 2, 0]);
+  });
+
+  it("shows the wins and the game number in the room state, with no results", () => {
+    const { state } = expectOk(again(finishedGame()));
+    const view = buildRoomView(state, "p3", LATER)!;
+    expect(view).toMatchObject({ stage: "lobby", gameNumber: 2, results: null });
+    expect(view.players.map((p) => p.wins)).toEqual([0, 1, 0]);
+  });
+
+  it("is refused until the game has finished", () => {
+    const lobby = makeLobby(3, { questionCount: 3 });
+    expect(again(lobby)).toEqual({ ok: false, code: "gameNotFinished" });
+    const { state: started } = expectOk(
+      startGame(lobby, { playerId: "p1", questions: makeQuestions(5) }, makeContext()),
+    );
+    expect(again(started)).toEqual({ ok: false, code: "gameNotFinished" });
+  });
+
+  it("is for the host only", () => {
+    const finished = finishedGame();
+    expect(again(finished, finished.settings, "p2")).toEqual({ ok: false, code: "notHost" });
+  });
+
+  it("refuses fewer seats than there are players still in the room", () => {
+    const finished = finishedGame();
+    const result = again(finished, { ...finished.settings, maxPlayers: 2 });
+    expect(result).toMatchObject({ ok: false, code: "validationError" });
   });
 });

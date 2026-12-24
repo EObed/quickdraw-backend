@@ -130,6 +130,8 @@ model GameRoom {
   currentQuestionIndex Int       @default(0)
   nextQuestionAt       DateTime?
   stateVersion         Int       @default(0)
+  // 1 for the first game; a rematch in the same room adds one.
+  gameNumber           Int       @default(1)
 
   lastActivityAt DateTime  @default(now())
   createdAt      DateTime  @default(now())
@@ -160,6 +162,8 @@ model GamePlayer {
   connectionStatus ConnectionStatus   @default(connected)
   shootoutStatus   ShootoutStatus     @default(none)
   shootoutPoints   Int                @default(0)
+  // Games won in this room, kept across rematches. A shared win counts for each winner.
+  wins             Int                @default(0)
   joinedAt         DateTime           @default(now())
   lastSeenAt       DateTime           @default(now())
 

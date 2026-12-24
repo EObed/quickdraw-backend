@@ -10,13 +10,17 @@ import { buildRoomView } from "../modules/games/game.engine.js";
 import type { GameManager, GameManagerOptions } from "../modules/games/game.manager.js";
 import type { EngineResult } from "../modules/games/game.types.js";
 import { socketTickets, type SocketTicketStore } from "../modules/players/socket-tickets.js";
-import { pickRandomQuestions } from "../modules/questions/questions.service.js";
+import {
+  checkEnoughQuestions,
+  pickRandomQuestions,
+} from "../modules/questions/questions.service.js";
 import { DEFAULT_ERROR_MESSAGES, type ErrorCode, type ErrorResponse } from "../shared/errors.js";
 import {
   answerSubmitSchema,
   type ClientToServerEvents,
   type ServerToClientEvents,
 } from "../shared/events.js";
+import { rematchSettingsSchema } from "../shared/rooms.js";
 import { logger } from "../utils/logger.js";
 import { SocketLimiter } from "./socket-limits.js";
 import { ticketAuth } from "./ticket-auth.js";
@@ -159,6 +163,20 @@ export function createSocketServer(
       }),
     );
 
+    // Host only, once the game has finished: back to the lobby for another game with these settings
+    // (missing ones stay the same). Everyone then gets room:state.
+    socket.on("game:rematch", (payload, ack) =>
+      guard("game:rematch", ack, async () => {
+        if (typeof ack !== "function") return;
+        const parsed = rematchSettingsSchema.safeParse(payload);
+        if (!parsed.success) return ack(refuse("game:rematch", "validationError"));
+        const result = await games.rematch(roomId, playerId, parsed.data, (settings) =>
+          checkEnoughQuestions(settings.categoryId, settings.questionCount),
+        );
+        ack(reply("game:rematch", result));
+      }),
+    );
+
     // The result arrives as answer:feedback (to this player) and question:closed (to everyone).
     socket.on("answer:submit", (payload, ack) =>
       guard("answer:submit", ack, async () => {
@@ -185,8 +203,17 @@ export function createSocketServer(
     });
   });
 
-  // Sends the GameManager's messages: to everyone in the room's channel, or to one player's live socket.
+  // Sends the GameManager's messages: to everyone in the room's channel, to one player's live socket,
+  // or to each player their own room state.
   const deliver: GameManagerOptions["deliver"] = (roomId, message) => {
+    if (message.type === "pushRoomState") {
+      const state = games.getRoom(roomId);
+      for (const player of state?.players ?? []) {
+        const view = buildRoomView(state!, player.id, Date.now());
+        if (view) liveSockets.get(player.id)?.emit("room:state", view);
+      }
+      return;
+    }
     // TypeScript can't pair a union of events with their payloads by itself; the engine's typed
     // effects already make sure each event comes with its own payload.
     const send = (target: object) =>
