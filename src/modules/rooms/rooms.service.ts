@@ -3,7 +3,6 @@ import { prisma } from "../../db/prisma.js";
 import type { AuthPlayer } from "../../middleware/require-player.js";
 import { PlayerRole, Prisma, RoomStatus } from "../../generated/prisma/client.js";
 import type { RoomResultsData, SocketTicketData } from "../../shared/api.js";
-import { allowedQuestionCounts } from "../../shared/game.js";
 import {
   normalizeName,
   type createRoomBodySchema,
@@ -16,6 +15,7 @@ import { createGuestToken } from "../players/player-token.js";
 import { liveGames } from "../game-store/live-games.js";
 import { PrismaGameStore } from "../game-store/prisma-game-store.js";
 import { gameResults } from "../games/game.engine.js";
+import { checkEnoughQuestions } from "../questions/questions.service.js";
 import { socketTickets } from "../players/socket-tickets.js";
 import { generateRoomCode } from "./room-code.js";
 
@@ -26,31 +26,6 @@ const gameStore = new PrismaGameStore();
 // Postgres refused a row because a unique column already had that value.
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
-}
-
-// Throws unless the chosen category (or Mixed Bag) has enough active questions for questionCount + the shootout reserve.
-// This is also the first query of the request, so it wakes up a sleeping database early (G25).
-async function checkEnoughQuestions(
-  categoryId: string | null,
-  questionCount: number,
-): Promise<void> {
-  if (categoryId !== null) {
-    const category = await prisma.category.findUnique({
-      where: { id: categoryId },
-      select: { id: true },
-    });
-    if (!category) throw new AppError("validationError", "categoryId: Unknown category");
-  }
-
-  const available = await prisma.question.count({
-    where: { isActive: true, ...(categoryId !== null && { categoryId }) },
-  });
-  if (!allowedQuestionCounts(available).some((count) => count === questionCount)) {
-    throw new AppError(
-      "notEnoughQuestions",
-      `Not enough questions for a ${questionCount}-question game (${available} available)`,
-    );
-  }
 }
 
 // Creates a room with its settings and the host player (POST /api/rooms).
