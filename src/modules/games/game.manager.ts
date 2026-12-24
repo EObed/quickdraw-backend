@@ -222,9 +222,13 @@ export class GameManager {
       else if (effect.type === "clearTimer") this.clearTimer(roomId, effect.slot);
       else this.deliver(roomId, effect);
     }
-    // A finished or closed room needs no more timers.
-    if (result.state.status === "finished" || result.state.status === "closed") {
+    // A closed room needs no more timers. A finished one only keeps the host-transfer timer, so a
+    // host who has gone can hand the role on and someone else can start a rematch.
+    if (result.state.status === "closed") {
       this.clearAllTimers(roomId);
+    } else if (result.state.status === "finished") {
+      this.clearTimer(roomId, "progress");
+      this.clearTimer(roomId, "abandon");
     }
     return result;
   }

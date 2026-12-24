@@ -163,6 +163,20 @@ describe("GameManager", () => {
     expect(events().at(-1)).toBe("room:hostChanged");
   });
 
+  it("keeps the host-transfer timer after the game finishes, so someone can start a rematch", async () => {
+    await start();
+    await answerCorrectly("p2");
+    // The host drops during the game, which then ends.
+    await manager.dispatch(ROOM, { type: "playerDisconnected", playerId: "p1" });
+    await manager.dispatch(ROOM, { type: "endGame", playerId: "p1" });
+    expect(manager.getRoom(ROOM)?.status).toBe("finished");
+    expect(manager.timerCount).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(HOST_TRANSFER_MS);
+    expect(manager.getRoom(ROOM)?.hostPlayerId).toBe("p2");
+    expect(manager.timerCount).toBe(0);
+  });
+
   it("adds a player who joins the lobby and tells everyone", async () => {
     await manager.dispatch(ROOM, {
       type: "playerJoined",

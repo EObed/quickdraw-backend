@@ -880,17 +880,28 @@ function startAbandonTimer(before: RoomState, after: RoomState, ctx: EngineConte
   ];
 }
 
+// True while players are still in the room and its host matters: a lobby, a game, or the results
+// (where the host can start a rematch).
+function hostedRoom(state: RoomState): boolean {
+  return state.status !== "closed";
+}
+
 // A player's socket dropped. They stay in the room with their score. A disconnected host has
-// HOST_TRANSFER_MS to come back before the role moves on. A disconnected player doesn't hold a
-// question open (G4), so this can close it as all locked out.
+// HOST_TRANSFER_MS to come back before the role moves on, on the results too, so someone else can
+// start a rematch. A disconnected player doesn't hold a question open (G4), so this can close it as
+// all locked out.
 export function playerDisconnected(
   current: RoomState,
   action: { playerId: string },
   ctx: EngineContext,
 ): EngineResult {
   const player = current.players.find((p) => p.id === action.playerId);
-  const open = current.status === "waiting" || current.status === "inProgress";
-  if (!player || player.status === "left" || player.connection === "disconnected" || !open) {
+  if (
+    !player ||
+    player.status === "left" ||
+    player.connection === "disconnected" ||
+    !hostedRoom(current)
+  ) {
     return { ok: true, state: current, effects: [] };
   }
 
@@ -920,15 +931,20 @@ export function playerDisconnected(
 }
 
 // A disconnected player is back. A host who returns in time keeps the role; one who was replaced
-// comes back as a normal player (G3).
+// comes back as a normal player (G3). On the results, a host who has been gone for HOST_TRANSFER_MS
+// with nobody else there to take over hands the role to whoever comes back first.
 export function playerReconnected(
   current: RoomState,
   action: { playerId: string },
   ctx: EngineContext,
 ): EngineResult {
   const player = current.players.find((p) => p.id === action.playerId);
-  const open = current.status === "waiting" || current.status === "inProgress";
-  if (!player || player.status === "left" || player.connection === "connected" || !open) {
+  if (
+    !player ||
+    player.status === "left" ||
+    player.connection === "connected" ||
+    !hostedRoom(current)
+  ) {
     return { ok: true, state: current, effects: [] };
   }
 
@@ -944,6 +960,15 @@ export function playerReconnected(
   if (player.id === state.hostPlayerId) effects.push({ type: "clearTimer", slot: "hostTransfer" });
   // Someone is back, so the room isn't abandoned.
   if (nobodyConnected(current)) effects.push({ type: "clearTimer", slot: "abandon" });
+
+  const host = state.players.find((p) => p.id === state.hostPlayerId);
+  if (
+    state.status === "finished" &&
+    host?.disconnectedAt != null &&
+    ctx.now - host.disconnectedAt >= HOST_TRANSFER_MS
+  ) {
+    effects.push(...transferHost(state));
+  }
   return { ok: true, state, effects };
 }
 
@@ -964,21 +989,30 @@ export function abandonDue(current: RoomState, ctx: EngineContext): EngineResult
 
 // The host-transfer timer fired: the host has been disconnected for HOST_TRANSFER_MS. The role goes
 // to the earliest-joined connected answering player. If nobody else is connected either, the host
-// keeps it for now and the timer is set again. An old timer (the host came back, or changed) does nothing.
+// keeps it for now and the timer is set again, except on the results: there the next player to come
+// back takes the role (playerReconnected), so a room everyone has left doesn't keep a timer going.
+// An old timer (the host came back, or changed) does nothing.
 export function hostTransferDue(
   current: RoomState,
   action: { hostPlayerId: string },
   ctx: EngineContext,
 ): EngineResult {
   const host = current.players.find((p) => p.id === current.hostPlayerId);
-  const open = current.status === "waiting" || current.status === "inProgress";
-  if (!open || !host || host.id !== action.hostPlayerId || host.connection === "connected") {
+  if (
+    !hostedRoom(current) ||
+    !host ||
+    host.id !== action.hostPlayerId ||
+    host.connection === "connected"
+  ) {
     return { ok: true, state: current, effects: [] };
   }
 
   const someoneConnected = answeringPlayers(current).some(
     (p) => p.id !== host.id && p.connection === "connected",
   );
+  if (!someoneConnected && current.status === "finished") {
+    return { ok: true, state: current, effects: [] };
+  }
   if (!someoneConnected) {
     const timer = { slot: "hostTransfer", kind: "hostTransfer", hostPlayerId: host.id } as const;
     return {
